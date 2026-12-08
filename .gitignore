@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+data/tts_cache/*.mp3
+data/studio_state.json
+data/stickers/stk_*
+.DS_Store
+Thumbs.db

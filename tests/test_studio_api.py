@@ -1,0 +1,71 @@
+import sys
+from pathlib import Path
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app.main import fast_app
+
+
+def run_tests() -> None:
+    client = TestClient(fast_app)
+
+    # 1. Health & HTML pages
+    r = client.get("/api/health")
+    assert r.status_code == 200 and r.json()["ok"] is True
+
+    r_home = client.get("/")
+    assert r_home.status_code == 200 and "LiveStage Studio" in r_home.text
+
+    r_live = client.get("/live")
+    assert r_live.status_code == 200 and "overlay_engine.js" in r_live.text
+
+    r_overlay = client.get("/overlay")
+    assert r_overlay.status_code == 200
+
+    # 2. Catalog counts match full TriVisual/LiveThree feature parity
+    cat = client.get("/api/catalog").json()
+    assert len(cat["running_text_templates"]) == 20
+    assert len(cat["running_text_fonts"]) == 13
+    assert len(cat["gift_themes"]) == 14
+    assert len(cat["subtitle_layouts"]) == 8
+    assert len(cat["subtitle_styles"]) == 12
+    assert len(cat["screen_fx"]) == 7
+    assert len(cat["sabotage_fx"]) == 8
+    assert len(cat["builtin_stickers"]) == 54
+    assert len(cat["sfx_list"]) >= 25
+
+    # 3. WebSocket live broadcast + Simulate Gift (King coup, Tug, Gacha, Sabotage, Billboard, TTS)
+    with client.websocket_connect("/ws") as ws:
+        init_msg = ws.receive_json()
+        assert init_msg["type"] == "state_sync"
+
+        sim = client.post(
+            "/api/simulate/gift",
+            json={"user": "SultanTest", "gift_name": "Crown", "count": 1, "coins_each": 60, "note": "Gas Live!"},
+        )
+        assert sim.status_code == 200
+        ev = ws.receive_json()
+        assert ev["type"] == "gift"
+        assert ev["king_changed"] is True
+        assert ev["state_games"]["king"]["holder"] == "SultanTest"
+        assert ev["state_games"]["billboard"]["author"] == "SultanTest"
+        assert ev["gacha_drop"] is not None
+
+        # 4. Screen FX & Soundboard SFX
+        fx_r = client.post("/api/fx/trigger", json={"fx_id": "jedag_jedug"})
+        assert fx_r.status_code == 200
+        assert ws.receive_json()["type"] == "screen_fx"
+
+        sfx_r = client.post("/api/sfx/play/vine-boom")
+        assert sfx_r.status_code == 200
+        assert ws.receive_json()["type"] == "sfx"
+
+    # 5. Reset state cleanly after test
+    client.post("/api/state/reset_games")
+    print("ALL LIVESTAGE STUDIO API & WEBSOCKET TESTS PASSED!")
+
+
+if __name__ == "__main__":
+    run_tests()

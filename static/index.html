@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiveStage Studio — All-in-One TikTok Live Overlay Cockpit</title>
+  <link rel="stylesheet" href="/static/overlay.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="cockpit-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>LiveStage Studio</span>
+        <span class="ver-pill">v1.1.0 • FREE ALL-IN-ONE</span>
+      </div>
+      <div class="top-actions">
+        <span id="statusBadge" class="status-badge">● READY</span>
+        <span id="statCounts" class="status-badge">👁️ 0 • ❤️ 0</span>
+        <button id="btnAspect" class="btn">📱 9:16</button>
+        <button id="btnLiteMode" class="btn">⚡ Mode Ringan: OFF</button>
+        <button id="btnCopyLive" class="btn primary">🔗 Salin 1-Link OBS (/live)</button>
+        <a href="/live" target="_blank" class="btn">↗ Buka Layar OBS</a>
+      </div>
+    </header>
+
+    <!-- MAIN COCKPIT -->
+    <div class="main-grid">
+      <!-- LEFT: LIVE 9:16 3D CANVAS -->
+      <section class="panel">
+        <div class="canvas-header">
+          <div>
+            <b style="font-size:13px">Kanvas Live & Tembok 3D</b>
+            <div style="font-size:11px;color:#94a3b8">Drag widget • Atur Rotasi 3D / Skew</div>
+          </div>
+          <span class="ver-pill" id="selectedSlotBadge">Pilih widget</span>
+        </div>
+
+        <div class="canvas-frame-wrap">
+          <div class="canvas-box" id="previewCanvasBox"></div>
+        </div>
+
+        <div class="transform-bar">
+          <div class="row" style="justify-content:space-between">
+            <span><b>Tembok 3D:</b> <span id="trTargetName">running_text</span></span>
+            <button id="btnLockWidget" class="btn" style="padding:3px 8px">🔓 Unlock</button>
+          </div>
+          <div class="transform-grid">
+            <label>Scale <input type="range" id="trScale" min="0.5" max="1.6" step="0.05" value="1" /></label>
+            <label>RotX 3D <input type="range" id="trRotX" min="-45" max="45" step="1" value="0" /></label>
+            <label>RotY 3D <input type="range" id="trRotY" min="-45" max="45" step="1" value="0" /></label>
+            <label>Skew <input type="range" id="trSkew" min="-25" max="25" step="1" value="0" /></label>
+          </div>
+        </div>
+
+        <div class="sim-bar">
+          <button class="btn" onclick="simGift('Rose',1,1)">🌹 Tes Rose x1</button>
+          <button class="btn gold" onclick="simGift('Galaxy',1,50)">👑 Tes Sultan (50)</button>
+          <button class="btn" onclick="simComment()">🎙️ Tes Komen AI</button>
+          <button class="btn" onclick="simFollow()">➕ Follow</button>
+          <button class="btn" onclick="simLike()">❤️ Tap +50</button>
+          <button class="btn danger" onclick="resetGames()">♻️ Reset</button>
+        </div>
+      </section>
+
+      <!-- RIGHT: PILOT CONTROL TABS -->
+      <section class="panel">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="pilot">🎛️ Pilot & Koneksi</button>
+          <button class="tab-btn" data-tab="cuan">👑 5 Interaksi Cuan</button>
+          <button class="tab-btn" data-tab="subtitle">🎙️ Subtitle Kinetik</button>
+          <button class="tab-btn" data-tab="marquee">📰 Running Text & Stiker</button>
+          <button class="tab-btn" data-tab="fx">⚡ Efek Layar OBS</button>
+          <button class="tab-btn" data-tab="sfx">🔊 Soundboard (F1-F9)</button>
+        </div>
+
+        <div class="tab-body">
+          <!-- TAB 1: PILOT & KONEKSI -->
+          <div class="tab-pane active" id="tab-pilot">
+            <div class="card">
+              <h3>🔗 Koneksi TikTok LIVE Langsung (Gratis Tanpa Kuota)</h3>
+              <div class="row">
+                <input type="text" id="inUsername" placeholder="@gijeenn" style="flex:1" />
+                <button id="btnConnect" class="btn primary">Hubungkan LIVE</button>
+                <button id="btnDisconnect" class="btn danger">Putuskan</button>
+              </div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:8px">
+                Pastikan akun kamu sedang LIVE di TikTok sebelum klik Hubungkan. Webhook IndoFinity juga siap di <code>POST /api/event</code>.
+              </div>
+              <div class="obs-link-box" style="margin-top:10px">
+                <span style="flex:1">http://localhost:3500/live</span>
+                <button class="btn" onclick="copyText('http://localhost:3500/live')">Salin Link OBS</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>⚙️ Saklar Pilot Cepat & Suara AI</h3>
+              <div class="grid-2" id="togglesGrid"></div>
+              <div class="grid-2" style="margin-top:10px">
+                <div>
+                  <label style="font-size:11px;color:#94a3b8">Suara Pembaca Komen (Edge-TTS Neural)</label>
+                  <select id="selTtsVoice"></select>
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#94a3b8">Min Panjang Komen Dibaca</label>
+                  <input type="number" id="inMinLen" min="1" max="50" value="3" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>🎨 14 Tema Kartu Pop-up Gift</h3>
+              <div class="chip-grid" id="giftThemesGrid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: 5 INTERAKSI CUAN -->
+          <div class="tab-pane" id="tab-cuan">
+            <div class="card">
+              <h3>👑 1. Rebutan Tahta (King of the Screen)</h3>
+              <div class="row">
+                <label style="flex:1;font-size:11px">Minimal Kudeta (Koin): <input type="number" id="inKingMin" value="50" /></label>
+                <button class="btn gold" onclick="simGift('Crown',1,60,'Kudeta!')">Tes Kudeta (60🪙)</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>⚔️ 2. Tarik Tambang 2 Kubu (Komen & Gift)</h3>
+              <div class="grid-2">
+                <input type="text" id="inTugA" placeholder="Kubu A" />
+                <input type="text" id="inTugB" placeholder="Kubu B" />
+              </div>
+              <div class="row" style="margin-top:8px">
+                <button class="btn danger" onclick="simCustomComment('TIM SURVIVOR! #a')">Push Kubu A</button>
+                <button class="btn primary" onclick="simCustomComment('TIM KILLER! #b')">Push Kubu B</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>🎁 3. Mystery Box / Gacha (Common → Mythic)</h3>
+              <div class="row">
+                <label style="flex:1;font-size:11px">Min Koin Gacha: <input type="number" id="inGachaMin" value="5" /></label>
+                <button class="btn primary" onclick="simGift('Mystery Box',1,10)">Tes Buka Gacha</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>👾 4. Sabotase Layar (8 Efek) & Perbaiki</h3>
+              <div class="chip-grid" id="sabotageGrid"></div>
+              <button class="btn" style="margin-top:8px" onclick="triggerFx('repair')">🛠️ Perbaiki Layar (Clear)</button>
+            </div>
+
+            <div class="card">
+              <h3>📌 5. Billboard Sticky Pesan Sultan</h3>
+              <div class="row">
+                <input type="text" id="inBbTest" placeholder="Tulis pesan VIP untuk uji..." style="flex:1" />
+                <button class="btn gold" onclick="testBillboard()">Pin ke Billboard</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: SUBTITLE KINETIK -->
+          <div class="tab-pane" id="tab-subtitle">
+            <div class="card">
+              <h3>🎙️ Live Subtitle Real-Time (Mic / Audio)</h3>
+              <div class="row">
+                <button id="btnMicSub" class="btn primary">🎙️ Mulai Mic Subtitle</button>
+                <select id="selSubLang" style="width:160px">
+                  <option value="id-ID">Indonesia (id-ID)</option>
+                  <option value="en-US">English (en-US)</option>
+                  <option value="ja-JP">Jepang (ja-JP)</option>
+                </select>
+                <button class="btn" onclick="exportTranscript('srt')">💾 Export .SRT</button>
+                <button class="btn" onclick="exportTranscript('txt')">📄 Export .TXT</button>
+              </div>
+              <div class="row" style="margin-top:8px">
+                <input type="text" id="inManualSub" placeholder="Ketik tes subtitle kinetik di sini & Enter..." style="flex:1" />
+                <button class="btn" onclick="sendManualSub()">Kirim</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>🧩 8 Pola Layout Kata</h3>
+              <div class="chip-grid" id="subLayoutsGrid"></div>
+            </div>
+
+            <div class="card">
+              <h3>✨ 12 Gaya Teks Kinetik</h3>
+              <div class="chip-grid" id="subStylesGrid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: RUNNING TEXT & STIKER (20 + 54) -->
+          <div class="tab-pane" id="tab-marquee">
+            <div class="card">
+              <h3>📰 Running Text & 20 Template</h3>
+              <textarea id="inRtText" rows="2"></textarea>
+              <div class="grid-3" style="margin-top:8px">
+                <select id="selRtFont"></select>
+                <input type="color" id="inRtColor" value="#38bdf8" style="height:32px;padding:2px" />
+                <label style="font-size:11px">Miring <input type="range" id="inRtTilt" min="-15" max="15" step="0.5" value="-2.5" /></label>
+              </div>
+              <div class="chip-grid" id="rtTemplatesGrid" style="margin-top:10px"></div>
+            </div>
+
+            <div class="card">
+              <h3>🏷️ 54 Stiker Bawaan + Upload Sendiri (PNG/GIF/WebP)</h3>
+              <div class="row" style="margin-bottom:8px">
+                <input type="file" id="inStickerUpload" accept=".png,.gif,.webp,.jpg" style="flex:1" />
+                <button class="btn primary" onclick="uploadSticker()">Upload Stiker</button>
+              </div>
+              <div class="chip-grid" id="stickersGrid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 5: EFEK LAYAR OBS -->
+          <div class="tab-pane" id="tab-fx">
+            <div class="card">
+              <h3>⚡ 7 Efek Layar & Kamera Jedag-Jedug (30/60 FPS)</h3>
+              <div class="grid-2" id="screenFxGrid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 6: SOUNDBOARD -->
+          <div class="tab-pane" id="tab-sfx">
+            <div class="card">
+              <h3>🔊 Soundboard Instan (27 SFX • Tekan F1–F9 di keyboard)</h3>
+              <div class="grid-3" id="sfxGrid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/overlay_engine.js"></script>
+  <script src="/static/cockpit.js"></script>
+</body>
+</html>
