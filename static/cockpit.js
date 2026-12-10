@@ -7,15 +7,15 @@ let RECOGNITION = null;
 let MIC_ACTIVE = false;
 
 const TOGGLE_LABELS = {
-  gift_popup: "🎁 Pop-up Gift",
-  tts_comment: "🎙️ Baca Komen AI",
-  follow_alert: "➕ Notif Follow",
-  share_alert: "↗️ Notif Share",
-  pin_comment: "📌 Pin Komen ke Layar",
-  top_gifter: "🏆 Top Gifter Card",
-  tap_counter: "❤️ Penghitung Tap-Tap",
-  sound_on_gift: "🔊 SFX Otomatis Gift",
-  camera_shake_on_big_gift: "⚡ Jedag-Jedug Gift Sultan",
+  gift_popup: "Pop-up Gift",
+  tts_comment: "Baca Komen AI",
+  follow_alert: "Notif Follow",
+  share_alert: "Notif Share",
+  pin_comment: "Pin Komen ke Layar",
+  top_gifter: "Top Gifter Card",
+  tap_counter: "Penghitung Tap-Tap",
+  sound_on_gift: "SFX Otomatis Gift",
+  camera_shake_on_big_gift: "Jedag-Jedug Gift Sultan",
 };
 
 async function apiJson(url, opts = {}) {
@@ -32,15 +32,13 @@ async function patchState(patch) {
   syncUI();
 }
 
-function copyText(txt) {
+window.copyText = function (txt, btn) {
   navigator.clipboard?.writeText(txt).catch(() => {});
-  const btn = document.getElementById("btnCopyLive");
-  const prev = btn.textContent;
-  btn.textContent = "✓ Link OBS Tersalin!";
-  setTimeout(() => (btn.textContent = prev), 1800);
-}
-
-window.copyText = copyText;
+  const target = btn || document.getElementById("btnCopyLive");
+  const prev = target.textContent;
+  target.textContent = "Tersalin!";
+  setTimeout(() => (target.textContent = prev), 1500);
+};
 
 window.simGift = (name, count, coins, note = "") =>
   apiJson("/api/simulate/gift", {
@@ -79,26 +77,17 @@ window.sendManualSub = () => {
 
 async function pushSubtitleText(text, isFinal) {
   await apiJson("/api/subtitle", { method: "POST", body: JSON.stringify({ text, translated: "", is_final: isFinal }) });
-  if (isFinal) {
-    TRANSCRIPT_LOG.push({ t: new Date(), text });
-  }
+  if (isFinal) TRANSCRIPT_LOG.push({ t: new Date(), text });
 }
 
 window.exportTranscript = (fmt) => {
   if (!TRANSCRIPT_LOG.length) return alert("Belum ada transkrip suara yang tercatat!");
-  let content = "";
-  if (fmt === "txt") {
-    content = TRANSCRIPT_LOG.map((r) => `[${r.t.toLocaleTimeString()}] ${r.text}`).join("\n");
-  } else {
-    content = TRANSCRIPT_LOG.map((r, i) => {
-      const s = String(i * 3).padStart(2, "0");
-      const e = String(i * 3 + 3).padStart(2, "0");
-      return `${i + 1}\n00:00:${s},000 --> 00:00:${e},000\n${r.text}\n`;
-    }).join("\n");
-  }
-  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const content =
+    fmt === "txt"
+      ? TRANSCRIPT_LOG.map((r) => `[${r.t.toLocaleTimeString()}] ${r.text}`).join("\n")
+      : TRANSCRIPT_LOG.map((r, i) => `${i + 1}\n00:00:${String(i * 3).padStart(2, "0")},000 --> 00:00:${String(i * 3 + 3).padStart(2, "0")},000\n${r.text}\n`).join("\n");
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
+  a.href = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
   a.download = `livestage_subtitle.${fmt}`;
   a.click();
 };
@@ -122,25 +111,34 @@ function setupTabs() {
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
     });
   });
+  document.querySelectorAll("#sceneModeSeg button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#sceneModeSeg button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      PREVIEW_ENGINE.setScene(btn.dataset.scene);
+    });
+  });
+}
+
+function activeTransformKey() {
+  return STUDIO_STATE?.canvas_aspect === "16:9" ? "widget_transforms_land" : "widget_transforms";
 }
 
 function loadTransformControls(slotId) {
   SELECTED_WIDGET = slotId;
-  document.getElementById("selectedSlotBadge").textContent = slotId;
   document.getElementById("trTargetName").textContent = slotId;
-  const t = (STUDIO_STATE?.widget_transforms || {})[slotId] || { scale: 1, rotX: 0, rotY: 0, skew: 0, locked: false };
+  const t = ((STUDIO_STATE || {})[activeTransformKey()] || {})[slotId] || { scale: 1, rotX: 0, rotY: 0, skew: 0, locked: false };
   document.getElementById("trScale").value = t.scale ?? 1;
   document.getElementById("trRotX").value = t.rotX ?? 0;
   document.getElementById("trRotY").value = t.rotY ?? 0;
   document.getElementById("trSkew").value = t.skew ?? 0;
-  document.getElementById("btnLockWidget").textContent = t.locked ? "🔒 Locked" : "🔓 Unlock";
+  document.getElementById("btnLockWidget").textContent = t.locked ? "Locked" : "Unlock";
 }
 
 function renderCatalogGrids() {
   const cat = STUDIO_CATALOG;
   const st = STUDIO_STATE;
 
-  // Gift Themes (14)
   const gGrid = document.getElementById("giftThemesGrid");
   gGrid.innerHTML = "";
   cat.gift_themes.forEach((th) => {
@@ -151,7 +149,6 @@ function renderCatalogGrids() {
     gGrid.appendChild(b);
   });
 
-  // Sabotage FX (8)
   const sabGrid = document.getElementById("sabotageGrid");
   sabGrid.innerHTML = "";
   cat.sabotage_fx.forEach((s) => {
@@ -162,7 +159,6 @@ function renderCatalogGrids() {
     sabGrid.appendChild(b);
   });
 
-  // Subtitle Layouts (8)
   const slGrid = document.getElementById("subLayoutsGrid");
   slGrid.innerHTML = "";
   cat.subtitle_layouts.forEach((l) => {
@@ -173,7 +169,6 @@ function renderCatalogGrids() {
     slGrid.appendChild(b);
   });
 
-  // Subtitle Styles (12)
   const ssGrid = document.getElementById("subStylesGrid");
   ssGrid.innerHTML = "";
   cat.subtitle_styles.forEach((sId) => {
@@ -184,7 +179,6 @@ function renderCatalogGrids() {
     ssGrid.appendChild(b);
   });
 
-  // Running Text Fonts (13) & Templates (20)
   const selFont = document.getElementById("selRtFont");
   if (!selFont.options.length) {
     cat.running_text_fonts.forEach((f) => {
@@ -207,14 +201,13 @@ function renderCatalogGrids() {
     rtGrid.appendChild(b);
   });
 
-  // Stickers (54 built-in + custom)
   const stGrid = document.getElementById("stickersGrid");
   stGrid.innerHTML = "";
   const activeSet = new Set(st.active_stickers || []);
   [...cat.custom_stickers, ...cat.builtin_stickers].forEach((stk) => {
     const b = document.createElement("button");
     b.className = `chip ${activeSet.has(stk.id) ? "active" : ""}`;
-    b.textContent = stk.badge || `🖼️ ${stk.name}`;
+    b.textContent = stk.badge || stk.name;
     b.title = stk.name;
     b.onclick = () => {
       const next = new Set(STUDIO_STATE.active_stickers || []);
@@ -225,19 +218,17 @@ function renderCatalogGrids() {
     stGrid.appendChild(b);
   });
 
-  // Screen FX (7)
   const fxGrid = document.getElementById("screenFxGrid");
   fxGrid.innerHTML = "";
   cat.screen_fx.forEach((fx) => {
     const b = document.createElement("button");
     b.className = "btn";
     b.style.padding = "12px";
-    b.textContent = `⚡ ${fx.name}`;
+    b.textContent = fx.name;
     b.onclick = () => triggerFx(fx.id);
     fxGrid.appendChild(b);
   });
 
-  // Soundboard (27 SFX)
   const sfxGrid = document.getElementById("sfxGrid");
   sfxGrid.innerHTML = "";
   const hotkeyRev = {};
@@ -245,13 +236,12 @@ function renderCatalogGrids() {
   cat.sfx_list.forEach((name) => {
     const b = document.createElement("button");
     b.className = "sfx-pad";
-    const hk = hotkeyRev[name] ? `<span class="sfx-hotkey">${hotkeyRev[name]}</span>` : "";
-    b.innerHTML = `<span style="font-weight:800;font-size:12px">🔊 ${name}</span>${hk}`;
+    const hk = hotkeyRev[name] ? `<span class="sfx-hk">${hotkeyRev[name]}</span>` : "";
+    b.innerHTML = `<span style="font-weight:700;font-size:12px">${name}</span>${hk}`;
     b.onclick = () => apiJson(`/api/sfx/play/${encodeURIComponent(name)}`, { method: "POST" });
     sfxGrid.appendChild(b);
   });
 
-  // TTS voices
   const selV = document.getElementById("selTtsVoice");
   if (!selV.options.length) {
     Object.entries(cat.tts_voices).forEach(([id, label]) => {
@@ -267,19 +257,20 @@ function renderCatalogGrids() {
 function syncUI() {
   const st = STUDIO_STATE;
   if (!st) return;
-  document.body.classList.toggle("lite-mode", Boolean(st.lite_mode));
-  document.getElementById("btnLiteMode").textContent = `⚡ Mode Ringan: ${st.lite_mode ? "ON" : "OFF"}`;
+
+  document.getElementById("btnLiteMode").textContent = `Mode Ringan: ${st.lite_mode ? "ON" : "OFF"}`;
   document.getElementById("btnLiteMode").classList.toggle("active", Boolean(st.lite_mode));
 
   const badge = document.getElementById("statusBadge");
-  badge.textContent = st.connected ? `● LIVE ${st.username}` : "● READY";
+  badge.textContent = st.connected ? `● LIVE ${st.username}` : (st.auto_connect ? "● AUTO-READY" : "● STANDBY");
   badge.classList.toggle("live", Boolean(st.connected));
-  document.getElementById("statCounts").textContent = `👁️ ${st.viewer_count || 0} • ❤️ ${Number(st.tap_likes || 0).toLocaleString("id-ID")}`;
+  document.getElementById("statCounts").innerHTML = `${window.LSIcons.svg("eye", 13)} ${st.viewer_count || 0} · ${window.LSIcons.svg("heart", 13)} ${Number(st.tap_likes || 0).toLocaleString("id-ID")}`;
 
   const box = document.getElementById("previewCanvasBox");
-  box.classList.toggle("landscape", st.canvas_aspect === "16:9");
-  document.getElementById("btnAspect").textContent = st.canvas_aspect === "16:9" ? "🖥️ 16:9" : "📱 9:16";
+  box.classList.toggle("land", st.canvas_aspect === "16:9");
+  document.getElementById("btnAspect").textContent = st.canvas_aspect === "16:9" ? "16:9" : "9:16";
 
+  document.getElementById("chkAutoConnect").checked = st.auto_connect !== false;
   document.getElementById("inUsername").value = st.username || "@gijeenn";
   document.getElementById("inMinLen").value = st.tts?.min_len ?? 3;
   document.getElementById("inKingMin").value = st.games?.king?.min_coup_coins ?? 50;
@@ -290,11 +281,22 @@ function syncUI() {
   document.getElementById("inRtColor").value = st.running_text?.color || "#38bdf8";
   document.getElementById("inRtTilt").value = st.running_text?.tilt_deg ?? -2.5;
 
+  // Chibi controls sync
+  const ch = st.chibi || {};
+  document.getElementById("inChibiThresh").value = ch.threshold ?? 0.045;
+  document.getElementById("lblChibiTh").textContent = Number(ch.threshold ?? 0.045).toFixed(3);
+  document.getElementById("chibiMeterTh").style.left = `${Math.min(100, ((ch.threshold ?? 0.045) / 0.25) * 100)}%`;
+  document.getElementById("inChibiScale").value = ch.scale ?? 1.0;
+  document.getElementById("lblChibiScale").textContent = `${Number(ch.scale ?? 1.0).toFixed(2)}x`;
+  document.querySelectorAll("#chibiModesGrid button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.cmode === (ch.mode || "auto"));
+  });
+
   const tGrid = document.getElementById("togglesGrid");
   tGrid.innerHTML = "";
   Object.entries(TOGGLE_LABELS).forEach(([k, label]) => {
     const row = document.createElement("label");
-    row.className = "toggle-item";
+    row.className = "switch-card";
     row.innerHTML = `<span>${label}</span><input type="checkbox" ${st.toggles?.[k] ? "checked" : ""} />`;
     row.querySelector("input").onchange = (e) => patchState({ toggles: { [k]: e.target.checked } });
     tGrid.appendChild(row);
@@ -304,12 +306,26 @@ function syncUI() {
   PREVIEW_ENGINE.renderState(st, STUDIO_CATALOG);
 }
 
+function updateCockpitChibi(m) {
+  const img = document.getElementById("cockpitChibiImg");
+  const fill = document.getElementById("chibiMeterFill");
+  if (!img || !fill) return;
+  fill.style.width = `${Math.min(100, (Number(m.level || 0) / 0.25) * 100)}%`;
+  let key = "idle";
+  if (m.mode === "angry" || m.mode === "shock" || m.mode === "afk" || m.mode === "deafen") key = m.mode;
+  else key = m.talking ? "talk" : "idle";
+  const src = `/static/chibi/${key}.webp`;
+  if (!img.src.endsWith(src)) img.src = src;
+  img.classList.toggle("talk", Boolean(m.talking));
+}
+
 function bindInputs() {
   document.getElementById("btnCopyLive").onclick = () => copyText(`${location.origin}/live`);
   document.getElementById("btnLiteMode").onclick = () => patchState({ lite_mode: !STUDIO_STATE.lite_mode });
   document.getElementById("btnAspect").onclick = () =>
     patchState({ canvas_aspect: STUDIO_STATE.canvas_aspect === "9:16" ? "16:9" : "9:16" });
 
+  document.getElementById("chkAutoConnect").onchange = (e) => patchState({ auto_connect: e.target.checked });
   document.getElementById("btnConnect").onclick = () =>
     apiJson("/api/tiktok/connect", { method: "POST", body: JSON.stringify({ username: document.getElementById("inUsername").value }) });
   document.getElementById("btnDisconnect").onclick = () => apiJson("/api/tiktok/disconnect", { method: "POST" });
@@ -326,28 +342,38 @@ function bindInputs() {
   document.getElementById("inRtColor").onchange = (e) => patchState({ running_text: { color: e.target.value } });
   document.getElementById("inRtTilt").oninput = (e) => patchState({ running_text: { tilt_deg: Number(e.target.value) } });
 
+  document.getElementById("inChibiThresh").oninput = (e) => patchState({ chibi: { threshold: Number(e.target.value) } });
+  document.getElementById("inChibiScale").oninput = (e) => patchState({ chibi: { scale: Number(e.target.value) } });
+  document.querySelectorAll("#chibiModesGrid button").forEach((b) => {
+    b.onclick = () => patchState({ chibi: { mode: b.dataset.cmode } });
+  });
+
   document.getElementById("inManualSub").addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendManualSub();
   });
 
-  // 3D Transform sliders
   ["trScale", "trRotX", "trRotY", "trSkew"].forEach((id) => {
     document.getElementById(id).oninput = () => {
-      const patch = {
-        scale: Number(document.getElementById("trScale").value),
-        rotX: Number(document.getElementById("trRotX").value),
-        rotY: Number(document.getElementById("trRotY").value),
-        skew: Number(document.getElementById("trSkew").value),
-      };
-      patchState({ widget_transforms: { [SELECTED_WIDGET]: patch } });
+      const k = activeTransformKey();
+      patchState({
+        [k]: {
+          [SELECTED_WIDGET]: {
+            scale: Number(document.getElementById("trScale").value),
+            rotX: Number(document.getElementById("trRotX").value),
+            rotY: Number(document.getElementById("trRotY").value),
+            skew: Number(document.getElementById("trSkew").value),
+          },
+        },
+      });
     };
   });
+
   document.getElementById("btnLockWidget").onclick = () => {
-    const cur = (STUDIO_STATE.widget_transforms || {})[SELECTED_WIDGET] || {};
-    patchState({ widget_transforms: { [SELECTED_WIDGET]: { locked: !cur.locked } } }).then(() => loadTransformControls(SELECTED_WIDGET));
+    const k = activeTransformKey();
+    const cur = (STUDIO_STATE[k] || {})[SELECTED_WIDGET] || {};
+    patchState({ [k]: { [SELECTED_WIDGET]: { locked: !cur.locked } } }).then(() => loadTransformControls(SELECTED_WIDGET));
   };
 
-  // Hotkeys F1-F9 inside Cockpit
   window.addEventListener("keydown", (e) => {
     const sfxName = (STUDIO_STATE?.hotkey_sfx || {})[e.key];
     if (sfxName) {
@@ -356,15 +382,14 @@ function bindInputs() {
     }
   });
 
-  // Web Speech API Real-Time Mic Subtitle
   const btnMic = document.getElementById("btnMicSub");
   btnMic.onclick = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return alert("Gunakan Google Chrome atau Microsoft Edge untuk Mic Live Subtitle.");
+    if (!SR) return alert("Gunakan Google Chrome / Microsoft Edge untuk Mic Live Subtitle.");
     if (MIC_ACTIVE) {
       MIC_ACTIVE = false;
       RECOGNITION?.stop();
-      btnMic.textContent = "🎙️ Mulai Mic Subtitle";
+      btnMic.textContent = "Mulai Mic Subtitle";
       btnMic.classList.remove("danger");
       return;
     }
@@ -374,13 +399,12 @@ function bindInputs() {
     RECOGNITION.interimResults = true;
     RECOGNITION.onresult = (ev) => {
       const last = ev.results[ev.results.length - 1];
-      if (!last) return;
-      pushSubtitleText(last[0].transcript, last.isFinal);
+      if (last) pushSubtitleText(last[0].transcript, last.isFinal);
     };
     RECOGNITION.onend = () => { if (MIC_ACTIVE) RECOGNITION.start(); };
     MIC_ACTIVE = true;
     RECOGNITION.start();
-    btnMic.textContent = "⏹️ Stop Mic Subtitle";
+    btnMic.textContent = "Stop Mic Subtitle";
     btnMic.classList.add("danger");
   };
 }
@@ -394,16 +418,16 @@ function connectWS() {
       if (msg.type === "state_sync") {
         STUDIO_STATE = msg.state;
         syncUI();
+      } else if (msg.type === "chibi_state") {
+        updateCockpitChibi(msg);
       } else {
         if (msg.type === "tiktok_status") {
           STUDIO_STATE.connected = msg.connected;
           syncUI();
         } else if (msg.type === "viewer_count") {
           STUDIO_STATE.viewer_count = msg.viewer_count;
-          document.getElementById("statCounts").textContent = `👁️ ${msg.viewer_count} • ❤️ ${Number(STUDIO_STATE.tap_likes || 0).toLocaleString("id-ID")}`;
         } else if (msg.type === "like") {
           STUDIO_STATE.tap_likes = msg.tap_likes;
-          document.getElementById("statCounts").textContent = `👁️ ${STUDIO_STATE.viewer_count || 0} • ❤️ ${Number(msg.tap_likes || 0).toLocaleString("id-ID")}`;
         }
         PREVIEW_ENGINE.handleEvent(msg);
       }
@@ -413,13 +437,14 @@ function connectWS() {
 }
 
 (async function init() {
+  window.LSIcons?.hydrate();
   setupTabs();
-  const canvasBox = document.getElementById("previewCanvasBox");
-  PREVIEW_ENGINE = window.LiveStageOverlay.createOverlayEngine(canvasBox, {
+  PREVIEW_ENGINE = window.LiveStageOverlay.createOverlayEngine(document.getElementById("previewCanvasBox"), {
     editMode: true,
-    playAudio: false, // keep audio on OBS /live or explicit click to avoid double echo
+    scene: true,
+    playAudio: false,
     onSelectWidget: (id) => loadTransformControls(id),
-    onDragWidget: (id, t) => patchState({ widget_transforms: { [id]: { x: t.x, y: t.y } } }),
+    onDragWidget: (id, t, key) => patchState({ [key]: { [id]: { x: t.x, y: t.y } } }),
   });
 
   [STUDIO_STATE, STUDIO_CATALOG] = await Promise.all([apiJson("/api/state"), apiJson("/api/catalog")]);

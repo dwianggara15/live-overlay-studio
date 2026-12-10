@@ -1,444 +1,643 @@
 /**
- * Shared overlay engine used by both OBS /live browser source and Pilot Cockpit 9:16 canvas.
+ * LiveStage Studio v2 — shared overlay engine.
+ * Renders on a fixed logical canvas (540x960 portrait / 960x540 landscape) that is
+ * scaled to fit its container, so the Cockpit preview is pixel-identical to OBS (/live).
  */
 (function (global) {
+  "use strict";
+
+  const icon = (n, s = 16) => (global.LSIcons ? global.LSIcons.svg(n, s) : "");
+  const BASE = { "9:16": [540, 960], "16:9": [960, 540] };
+
   const SLOT_META = [
-    { id: "running_text", label: "Running Text" },
-    { id: "king_throne", label: "1. Rebutan Tahta" },
-    { id: "tug_of_war", label: "2. Tarik Tambang" },
-    { id: "billboard", label: "5. Billboard Sultan" },
-    { id: "gift_stage", label: "Gift & Gacha Stage" },
-    { id: "top_gifters", label: "Top Gifter & Tap-Tap" },
-    { id: "chat_pin", label: "Komen & Reader" },
-    { id: "subtitle_box", label: "Subtitle Kinetik" },
-    { id: "sticker_dock", label: "Stiker & Badges" },
+    { id: "sticker_dock", label: "Stiker & Badge", ghost: "Area Stiker" },
+    { id: "running_text", label: "Running Text", ghost: "Running Text" },
+    { id: "king_throne", label: "Rebutan Tahta", ghost: "Rebutan Tahta" },
+    { id: "tug_of_war", label: "Tarik Tambang", ghost: "Tarik Tambang" },
+    { id: "billboard", label: "Billboard Sultan", ghost: "Billboard Sultan" },
+    { id: "top_gifters", label: "Top Gifter & Tap", ghost: "Top Gifter & Tap" },
+    { id: "gift_stage", label: "Gift & Gacha", ghost: "Area Pop-up Gift & Gacha" },
+    { id: "chat_pin", label: "Komentar & AI Reader", ghost: "Komentar Terpin" },
+    { id: "subtitle_box", label: "Subtitle Kinetik", ghost: "Subtitle Kinetik" },
   ];
 
-  function escHtml(s) {
-    return String(s || "")
+  const GIFT_EMOJI = {
+    rose: "🌹", galaxy: "🌌", crown: "👑", "mystery box": "🎁", doughnut: "🍩", perfume: "🧴",
+    tiktok: "🎵", "finger heart": "🫰", gg: "🎮", lion: "🦁", universe: "🪐", rocket: "🚀",
+    "heart me": "💖", coffee: "☕", "ice cream cone": "🍦", sunglasses: "😎", hat: "🎩",
+    "hand hearts": "🫶", corgi: "🐶", money: "💸", diamond: "💎", confetti: "🎉",
+  };
+
+  function esc(s) {
+    return String(s ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
+  function hue(str) {
+    let h = 0;
+    for (const c of String(str || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h % 360;
+  }
+  function initials(name) {
+    const clean = String(name || "?").replace(/[^A-Za-z0-9\u00C0-\u024F]/g, "");
+    return (clean.slice(0, 2) || "?").toUpperCase();
+  }
+  function avatar(name, url, size) {
+    return `<span class="av" style="--h:${hue(name)};--s:${size}px"><span>${esc(initials(name))}</span>${
+      url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""
+    }</span>`;
+  }
+  const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const p = (x) => String(x).padStart(2, "0");
+    return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+  }
+  const giftEmoji = (name) => GIFT_EMOJI[String(name || "").toLowerCase()] || "🎁";
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function stickerHtml(s) {
+    if (!s) return "";
+    if (s.url) return `<img class="stk-img" src="${esc(s.url)}" alt="${esc(s.name)}">`;
+    const kind = s.cat === "editorial" ? "editorial" : "glass";
+    return `<span class="stk stk-${kind}"><b>${esc(s.badge)}</b><small>${esc(s.sub)}</small></span>`;
+  }
+
+  function sceneHtml() {
+    return `
+      <div class="sc-game"><i class="sc-orb o1"></i><i class="sc-orb o2"></i><i class="sc-orb o3"></i></div>
+      <div class="sc-vignette"></div>
+      <div class="sc-top">
+        <div class="sc-host">${avatar("gijeenn", "", 30)}<div class="sc-host-txt"><b>gijeenn</b><small>12,4 rb suka</small></div><span class="sc-follow">Ikuti</span></div>
+        <div class="sc-right">
+          <div class="sc-viewers">${avatar("Nadia", "", 22)}${avatar("Raka", "", 22)}${avatar("Bima", "", 22)}</div>
+          <span class="sc-count">1,2 rb</span>
+          <span class="sc-x">${icon("x", 14)}</span>
+        </div>
+      </div>
+      <div class="sc-bottom">
+        <div class="sc-input">Tambahkan komentar…</div>
+        <span class="sc-btn">${icon("share", 16)}</span>
+        <span class="sc-btn pink">${icon("gift", 16)}</span>
+        <span class="sc-btn">${icon("heart", 16)}</span>
+      </div>`;
+  }
 
   function createOverlayEngine(container, opts = {}) {
     const editMode = Boolean(opts.editMode);
-    const playAudio = opts.playAudio !== false;
+    const withScene = Boolean(opts.scene);
+    const audioAllowed = () =>
+      typeof opts.playAudio === "function" ? Boolean(opts.playAudio()) : opts.playAudio !== false;
     const onSelectWidget = opts.onSelectWidget || (() => {});
     const onDragWidget = opts.onDragWidget || (() => {});
 
     let state = null;
     let catalog = null;
-    let selectedSlot = null;
-    let audioCtxUnlocked = false;
-    const activeGiftTimers = new Map();
-    let activeFxTimer = null;
-    let activeSabTimer = null;
-    let rainInterval = null;
-    let subtitleClearTimer = null;
+    let aspect = "9:16";
+    let scale = 1;
+    let selected = null;
+    let fxTimer = null;
+    let sabTimer = null;
+    let rainTimer = null;
+    let subClearTimer = null;
+    let bbExpiryTimer = null;
 
     container.innerHTML = `
-      <div class="ov-stage ${editMode ? "edit-mode" : ""}" id="ovStageRoot">
-        <div class="ov-widgets-wrap" id="ovWidgetsWrap"></div>
-        <div class="ov-fx-layer" id="ovFxLayer"></div>
-        <div id="ovSabBannerMount"></div>
-      </div>
-    `;
+      <div class="ls-viewport">
+        <div class="ls-stage${editMode ? " edit" : ""}">
+          ${withScene ? `<div class="ls-scene">${sceneHtml()}</div>` : ""}
+          <div class="ls-widgets"></div>
+          <div class="ls-fx"></div>
+          <div class="ls-sab"></div>
+        </div>
+      </div>`;
 
-    const stageRoot = container.querySelector("#ovStageRoot");
-    const widgetsWrap = container.querySelector("#ovWidgetsWrap");
-    const sabBannerMount = container.querySelector("#ovSabBannerMount");
+    const viewport = container.querySelector(".ls-viewport");
+    const stage = container.querySelector(".ls-stage");
+    const widgets = container.querySelector(".ls-widgets");
+    const sabMount = container.querySelector(".ls-sab");
+    const sceneEl = container.querySelector(".ls-scene");
 
-    SLOT_META.forEach((m) => {
-      const slot = document.createElement("div");
-      slot.className = "ov-slot";
-      slot.dataset.slot = m.id;
-      slot.innerHTML = `<span class="ov-slot-tag">${m.label}</span><div class="ov-slot-body"></div>`;
-      widgetsWrap.appendChild(slot);
+    const tKey = () => (aspect === "16:9" ? "widget_transforms_land" : "widget_transforms");
+    const getT = (id) =>
+      ((state && state[tKey()]) || {})[id] || { x: 50, y: 50, scale: 1, rotX: 0, rotY: 0, skew: 0 };
+    const body = (id) => widgets.querySelector(`.ls-slot[data-slot="${id}"] .ls-slot-body`);
 
-      if (editMode) {
-        let dragging = false;
-        let startX = 0, startY = 0, origX = 50, origY = 50;
-        slot.addEventListener("pointerdown", (e) => {
-          e.stopPropagation();
-          selectSlot(m.id);
-          const t = (state?.widget_transforms || {})[m.id] || { x: 50, y: 50 };
-          if (t.locked) return;
-          dragging = true;
-          startX = e.clientX;
-          startY = e.clientY;
-          origX = t.x ?? 50;
-          origY = t.y ?? 50;
-          slot.setPointerCapture(e.pointerId);
-        });
-        slot.addEventListener("pointermove", (e) => {
-          if (!dragging) return;
-          const rect = stageRoot.getBoundingClientRect();
-          const dxPct = ((e.clientX - startX) / rect.width) * 100;
-          const dyPct = ((e.clientY - startY) / rect.height) * 100;
-          const nx = Math.max(8, Math.min(92, Math.round((origX + dxPct) * 10) / 10));
-          const ny = Math.max(5, Math.min(95, Math.round((origY + dyPct) * 10) / 10));
-          const t = state.widget_transforms[m.id] || {};
-          t.x = nx;
-          t.y = ny;
-          state.widget_transforms[m.id] = t;
-          applySlotTransform(slot, t);
-        });
-        slot.addEventListener("pointerup", () => {
-          if (!dragging) return;
-          dragging = false;
-          const t = (state?.widget_transforms || {})[m.id];
-          if (t) onDragWidget(m.id, t);
-        });
-      }
-    });
+    function setHtml(id, html) {
+      const b = body(id);
+      if (!b) return false;
+      if (b._sig === html) return false;
+      b._sig = html;
+      b.innerHTML = html;
+      return true;
+    }
 
-    function selectSlot(id) {
-      selectedSlot = id;
-      widgetsWrap.querySelectorAll(".ov-slot").forEach((el) => {
-        el.classList.toggle("selected", el.dataset.slot === id);
-      });
+    function applyT(el, t) {
+      el.style.left = `${t.x ?? 50}%`;
+      el.style.top = `${t.y ?? 50}%`;
+      el.style.transform = `translate(-50%, -50%) scale(${t.scale ?? 1}) rotateX(${t.rotX ?? 0}deg) rotateY(${
+        t.rotY ?? 0
+      }deg) skewX(${t.skew ?? 0}deg)`;
+    }
+
+    function fit() {
+      const [W, H] = BASE[aspect];
+      stage.style.width = `${W}px`;
+      stage.style.height = `${H}px`;
+      stage.style.setProperty("--fall", `${H + 80}px`);
+      const r = viewport.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      scale = Math.min(r.width / W, r.height / H);
+      const ox = (r.width - W * scale) / 2;
+      const oy = (r.height - H * scale) / 2;
+      stage.style.transform = `translate(${ox}px, ${oy}px) scale(${scale})`;
+    }
+    if (global.ResizeObserver) new ResizeObserver(fit).observe(viewport);
+    global.addEventListener("resize", fit);
+
+    function select(id) {
+      selected = id;
+      widgets.querySelectorAll(".ls-slot").forEach((el) => el.classList.toggle("selected", el.dataset.slot === id));
       onSelectWidget(id);
     }
 
-    function applySlotTransform(slotEl, t) {
-      const x = t?.x ?? 50;
-      const y = t?.y ?? 50;
-      const sc = t?.scale ?? 1;
-      const rx = t?.rotX ?? 0;
-      const ry = t?.rotY ?? 0;
-      const sk = t?.skew ?? 0;
-      slotEl.style.left = `${x}%`;
-      slotEl.style.top = `${y}%`;
-      slotEl.style.transform = `translate(-50%, -50%) scale(${sc}) rotateX(${rx}deg) rotateY(${ry}deg) skewX(${sk}deg)`;
+    function bindDrag(el, id) {
+      let drag = null;
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        select(id);
+        const t = getT(id);
+        if (t.locked) return;
+        drag = { sx: e.clientX, sy: e.clientY, ox: t.x ?? 50, oy: t.y ?? 50 };
+        el.setPointerCapture(e.pointerId);
+        el.classList.add("dragging");
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!drag || !state) return;
+        const [W, H] = BASE[aspect];
+        const nx = clamp(drag.ox + ((e.clientX - drag.sx) / (W * scale)) * 100, 2, 98);
+        const ny = clamp(drag.oy + ((e.clientY - drag.sy) / (H * scale)) * 100, 2, 98);
+        const t = { ...getT(id), x: Math.round(nx * 10) / 10, y: Math.round(ny * 10) / 10 };
+        state[tKey()] = { ...(state[tKey()] || {}), [id]: t };
+        applyT(el, t);
+      });
+      const end = () => {
+        if (!drag) return;
+        drag = null;
+        el.classList.remove("dragging");
+        onDragWidget(id, getT(id), tKey());
+      };
+      el.addEventListener("pointerup", end);
+      el.addEventListener("pointercancel", end);
     }
 
+    SLOT_META.forEach((m) => {
+      const el = document.createElement("div");
+      el.className = "ls-slot";
+      el.dataset.slot = m.id;
+      el.innerHTML = `<span class="ls-tag">${esc(m.label)}</span><div class="ls-slot-body" data-ghost="${esc(m.ghost)}"></div>`;
+      widgets.appendChild(el);
+      if (editMode) bindDrag(el, m.id);
+    });
+
+    /* ---------------- AUDIO ---------------- */
     function playSound(url, vol = 0.85) {
-      if (!playAudio || !url) return;
+      if (!audioAllowed() || !url) return;
       try {
         const a = new Audio(url);
-        a.volume = Math.max(0, Math.min(1, vol));
+        a.volume = clamp(vol, 0, 1);
         a.play().catch(() => {});
       } catch (_) {}
     }
 
-    function fallbackWebTTS(text) {
-      if (!playAudio || !("speechSynthesis" in window)) return;
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = "id-ID";
-        window.speechSynthesis.speak(u);
-      } catch (_) {}
+    /* ---------------- PERSISTENT WIDGETS ---------------- */
+    function renderRunningText() {
+      const rt = state.running_text || {};
+      if (!rt.enabled) return setHtml("running_text", "");
+      const sp = Math.max(8, 48 - Number(rt.speed || 22));
+      const text = esc(rt.text || "");
+      setHtml(
+        "running_text",
+        `<div class="rt-wrap" style="transform:rotate(${Number(rt.tilt_deg || 0)}deg)">
+          <div class="rt rt-${esc(rt.template || "dynamic_island")}" style="--rt-color:${esc(rt.color || "#ffffff")};--rt-speed:${sp}s;--rt-font:'${esc(rt.font || "Inter")}'">
+            <span class="rt-badge"><i></i>LIVE</span>
+            <div class="rt-mask"><div class="rt-track"><span>${text}</span><span aria-hidden="true">${text}</span></div></div>
+          </div>
+        </div>`
+      );
     }
+
+    function renderKing() {
+      const k = (state.games || {}).king || {};
+      if (!k.enabled) return setHtml("king_throne", "");
+      const empty = !k.holder || k.holder === "Belum Ada Raja";
+      const changed = setHtml(
+        "king_throne",
+        `<div class="w-card king ${empty ? "empty" : ""}">
+          <div class="king-crown">${icon("crown", 24)}</div>
+          <div class="king-body">
+            <div class="w-eyebrow">Raja Layar · Rebutan Tahta</div>
+            <div class="king-name">${empty ? "Tahta Kosong" : esc(k.holder)}</div>
+            <div class="king-meta">${
+              empty
+                ? `Kirim gift ≥ ${fmt(k.min_coup_coins)} koin untuk merebut`
+                : `${icon("timer", 11)} <span class="king-timer" data-since="${Number(k.since_ts || 0)}"></span>`
+            }</div>
+          </div>
+          <div class="king-side">
+            <div class="coin-amt"><i class="coin"></i>${fmt(k.coins)}</div>
+            <div class="king-req">Kudeta ≥ ${fmt(k.min_coup_coins)}</div>
+          </div>
+        </div>`
+      );
+      if (changed) tick();
+    }
+
+    function renderTug() {
+      const t = (state.games || {}).tug || {};
+      if (!t.enabled) return setHtml("tug_of_war", "");
+      const a = clamp(Number(t.score_a ?? 50), 0, 100);
+      const b = 100 - a;
+      const b_body = body("tug_of_war");
+      const existing = b_body && b_body.querySelector(".tug");
+      if (existing && b_body._names === `${t.name_a}|${t.name_b}`) {
+        existing.querySelector(".tug-fill.a").style.width = `${a}%`;
+        existing.querySelector(".tug-fill.b").style.width = `${b}%`;
+        existing.querySelector(".tug-knot").style.left = `${a}%`;
+        existing.querySelector(".tug-team.a .tug-pct").textContent = `${a}%`;
+        existing.querySelector(".tug-team.b .tug-pct").textContent = `${b}%`;
+        return;
+      }
+      setHtml(
+        "tug_of_war",
+        `<div class="w-card tug">
+          <div class="tug-top">
+            <div class="tug-team a"><span class="tug-pct">${a}%</span><span class="tug-name">${esc(t.name_a || "Kubu A")}</span></div>
+            <div class="tug-label">${icon("swords", 12)}Tarik Tambang</div>
+            <div class="tug-team b"><span class="tug-pct">${b}%</span><span class="tug-name">${esc(t.name_b || "Kubu B")}</span></div>
+          </div>
+          <div class="tug-track">
+            <div class="tug-fill a" style="width:${a}%"></div>
+            <div class="tug-fill b" style="width:${b}%"></div>
+            <div class="tug-knot" style="left:${a}%">VS</div>
+          </div>
+          <div class="tug-hint">Komen <b>#a</b> / <b>#b</b> atau kirim gift buat dorong kubumu</div>
+        </div>`
+      );
+      if (b_body) b_body._names = `${t.name_a}|${t.name_b}`;
+    }
+
+    function renderBillboard() {
+      const bb = (state.games || {}).billboard || {};
+      if (!bb.enabled) return setHtml("billboard", "");
+      const now = Date.now() / 1000;
+      const remain = Number(bb.expires_at || 0) - now;
+      const active = remain > 0;
+      const dur = Math.max(1, Number(bb.duration_sec || 35));
+      clearTimeout(bbExpiryTimer);
+      if (active) bbExpiryTimer = setTimeout(renderBillboard, remain * 1000 + 50);
+      setHtml(
+        "billboard",
+        `<div class="w-card bb ${active ? "live" : "idle"}">
+          <div class="bb-head">
+            <span class="bb-ic">${icon("megaphone", 13)}</span>
+            <span class="w-eyebrow">Billboard Sultan</span>
+            <span class="bb-author">${active ? `${avatar(bb.author, "", 18)}${esc(bb.author)}` : "Slot tersedia"}</span>
+          </div>
+          <div class="bb-msg">${
+            active ? esc(bb.message) : `Kirim gift ≥ ${fmt(bb.min_coins)} koin — pesanmu nangkring di sini`
+          }</div>
+          ${
+            active
+              ? `<div class="bb-timer"><i style="--start:${clamp(remain / dur, 0, 1).toFixed(3)};animation-duration:${remain.toFixed(1)}s"></i></div>`
+              : ""
+          }
+        </div>`
+      );
+    }
+
+    function renderLeaderboard() {
+      const showTop = state.toggles?.top_gifter;
+      const showTap = state.toggles?.tap_counter;
+      if (!showTop && !showTap) return setHtml("top_gifters", "");
+      const list = (state.top_gifters || []).slice(0, 3);
+      const pills = list.length
+        ? list
+            .map(
+              (g, i) =>
+                `<div class="lb-pill r${i}"><span class="lb-rank">${i + 1}</span>${avatar(g.user, g.avatar, 20)}<span class="lb-name">${esc(
+                  g.user
+                )}</span><span class="lb-coins"><i class="coin"></i>${fmt(g.coins)}</span></div>`
+            )
+            .join("")
+        : `<div class="lb-empty">${icon("trophy", 12)} Belum ada top gifter — jadilah yang pertama!</div>`;
+      const b = body("top_gifters");
+      const tapNumEl = b && b.querySelector(".tap-num");
+      const html = `<div class="w-card lb-strip">
+          ${showTap ? `<div class="tap"><span class="tap-heart">${icon("heart", 13)}</span><span class="tap-num">__TAP__</span><span class="tap-lbl">tap</span></div>` : ""}
+          ${showTop ? `<div class="lb-pills">${pills}</div>` : ""}
+        </div>`;
+      if (b && b._tpl === html && tapNumEl) {
+        tapNumEl.textContent = fmt(state.tap_likes);
+        return;
+      }
+      b._tpl = html;
+      b._sig = null;
+      b.innerHTML = html.replace("__TAP__", fmt(state.tap_likes));
+    }
+
+    function bumpTap() {
+      const b = body("top_gifters");
+      const tap = b && b.querySelector(".tap");
+      if (!tap) return;
+      tap.querySelector(".tap-num").textContent = fmt(state.tap_likes);
+      tap.classList.remove("bump");
+      void tap.offsetWidth;
+      tap.classList.add("bump");
+    }
+
+    function renderStickers() {
+      const ids = state.active_stickers || [];
+      if (!ids.length || !catalog) return setHtml("sticker_dock", "");
+      const map = new Map([...(catalog.builtin_stickers || []), ...(catalog.custom_stickers || [])].map((s) => [s.id, s]));
+      setHtml("sticker_dock", `<div class="stk-dock">${ids.map((id) => stickerHtml(map.get(id))).join("")}</div>`);
+    }
+
+    function tick() {
+      const now = Date.now() / 1000;
+      stage.querySelectorAll(".king-timer[data-since]").forEach((el) => {
+        const since = Number(el.dataset.since || 0);
+        el.textContent = since > 0 ? `berkuasa ${fmtDur(now - since)}` : "";
+      });
+    }
+    setInterval(tick, 1000);
 
     function renderState(nextState, nextCatalog) {
       if (nextCatalog) catalog = nextCatalog;
       state = nextState;
       if (!state) return;
-
-      stageRoot.classList.toggle("lite-mode", Boolean(state.lite_mode));
-
-      const transforms = state.widget_transforms || {};
-      widgetsWrap.querySelectorAll(".ov-slot").forEach((slotEl) => {
-        applySlotTransform(slotEl, transforms[slotEl.dataset.slot] || {});
-      });
-
+      const nextAspect = state.canvas_aspect === "16:9" ? "16:9" : "9:16";
+      if (nextAspect !== aspect) {
+        aspect = nextAspect;
+        stage.classList.toggle("land", aspect === "16:9");
+      }
+      fit();
+      stage.classList.toggle("lite", Boolean(state.lite_mode));
+      widgets.querySelectorAll(".ls-slot").forEach((el) => applyT(el, getT(el.dataset.slot)));
       renderRunningText();
       renderKing();
       renderTug();
       renderBillboard();
-      renderTopGifters();
+      renderLeaderboard();
       renderStickers();
-      if (!state.toggles?.pin_comment) {
-        getBody("chat_pin").innerHTML = "";
-      }
-      if (!state.subtitle?.enabled) {
-        getBody("subtitle_box").innerHTML = "";
-      }
+      if (!state.toggles?.pin_comment) setHtml("chat_pin", "");
+      if (!state.subtitle?.enabled) setHtml("subtitle_box", "");
     }
 
-    function getBody(id) {
-      return widgetsWrap.querySelector(`.ov-slot[data-slot="${id}"] .ov-slot-body`);
+    /* ---------------- EVENT DRIVEN ---------------- */
+    function stackPush(el, ttl) {
+      const b = body("gift_stage");
+      b._sig = null;
+      b.appendChild(el);
+      const items = b.children;
+      while (items.length > 3) items[0].remove();
+      setTimeout(() => {
+        el.classList.add("is-out");
+        setTimeout(() => el.remove(), 420);
+      }, ttl);
     }
 
-    function renderRunningText() {
-      const rt = state.running_text || {};
-      const body = getBody("running_text");
-      if (!rt.enabled) {
-        body.innerHTML = "";
-        return;
-      }
-      const speedSec = Math.max(6, 42 - Number(rt.speed || 22));
-      body.innerHTML = `
-        <div class="rt-wrap rt-${escHtml(rt.template || "neon_glow")}" style="--rt-color:${escHtml(rt.color || "#38bdf8")}; --rt-speed:${speedSec}s; font-family:'${escHtml(rt.font || "Plus Jakarta Sans")}', sans-serif; transform: rotate(${Number(rt.tilt_deg || 0)}deg);">
-          <div class="rt-track" style="color:${escHtml(rt.color || "#38bdf8")}">${escHtml(rt.text)}</div>
-        </div>
-      `;
-    }
-
-    function renderKing() {
-      const king = state.games?.king || {};
-      const body = getBody("king_throne");
-      if (!king.enabled) { body.innerHTML = ""; return; }
-      body.innerHTML = `
-        <div class="cuan-card king-card">
-          <div>
-            <div class="king-title">👑 1. REBUTAN TAHTA (KING OF THE SCREEN)</div>
-            <div class="king-holder">${escHtml(king.holder || "Belum Ada Raja")}</div>
-          </div>
-          <div class="king-badge">Kudeta ≥ ${Number(king.min_coup_coins || 50)} Koin • ${Number(king.coins || 0)}🪙</div>
-        </div>
-      `;
-    }
-
-    function renderTug() {
-      const tug = state.games?.tug || {};
-      const body = getBody("tug_of_war");
-      if (!tug.enabled) { body.innerHTML = ""; return; }
-      const a = Number(tug.score_a ?? 50);
-      const b = Number(tug.score_b ?? 50);
-      body.innerHTML = `
-        <div class="cuan-card">
-          <div class="tug-head">
-            <span style="color:#fb7185">⚔️ ${escHtml(tug.name_a || "KUBU A")} (${a}%)</span>
-            <span style="color:#94a3b8;font-size:10px">2. TARIK TAMBANG</span>
-            <span style="color:#38bdf8">${escHtml(tug.name_b || "KUBU B")} (${b}%)</span>
-          </div>
-          <div class="tug-bar-bg">
-            <div class="tug-a" style="width:${a}%"></div>
-            <div class="tug-b" style="width:${b}%"></div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderBillboard() {
-      const bb = state.games?.billboard || {};
-      const body = getBody("billboard");
-      if (!bb.enabled) { body.innerHTML = ""; return; }
-      body.innerHTML = `
-        <div class="cuan-card billboard-card">
-          <div class="bb-label">📌 BILLBOARD SULTAN • ${escHtml(bb.author || "VIP")}</div>
-          <div class="bb-msg">"${escHtml(bb.message || "")}"</div>
-        </div>
-      `;
-    }
-
-    function renderTopGifters() {
-      const body = getBody("top_gifters");
-      const showTop = state.toggles?.top_gifter;
-      const showTap = state.toggles?.tap_counter;
-      if (!showTop && !showTap) { body.innerHTML = ""; return; }
-      const list = (state.top_gifters || []).slice(0, 3);
-      const rows = list.map((g, i) =>
-        `<div style="display:flex;justify-content:space-between;margin-top:3px"><span>#${i+1} ${escHtml(g.user)}</span><b style="color:#fbbf24">${g.coins}🪙</b></div>`
-      ).join("") || `<div style="opacity:0.6">Belum ada gift masuk</div>`;
-      body.innerHTML = `
-        <div>
-          ${showTap ? `<div class="tap-pill">❤️ TAP-TAP: <span>${Number(state.tap_likes || 0).toLocaleString("id-ID")}</span></div>` : ""}
-          ${showTop ? `<div class="top-gifters-card"><div style="font-weight:900;color:#fbbf24;font-size:10px;letter-spacing:.06em">🏆 TOP GIFTER</div>${rows}</div>` : ""}
-        </div>
-      `;
-    }
-
-    function renderStickers() {
-      const body = getBody("sticker_dock");
-      const activeIds = state.active_stickers || [];
-      if (!activeIds.length || !catalog) { body.innerHTML = ""; return; }
-      const builtinMap = new Map((catalog.builtin_stickers || []).map((s) => [s.id, s]));
-      const customMap = new Map((catalog.custom_stickers || []).map((s) => [s.id, s]));
-      const html = activeIds.map((id) => {
-        const b = builtinMap.get(id);
-        if (b) {
-          return `<div class="ov-sticker ${b.cat}"><span>${escHtml(b.badge)}</span><span class="ov-sticker-sub">${escHtml(b.sub)}</span></div>`;
-        }
-        const c = customMap.get(id);
-        if (c) {
-          return `<img class="ov-sticker-img" src="${escHtml(c.url)}" alt="${escHtml(c.name)}">`;
-        }
-        return "";
-      }).join("");
-      body.innerHTML = `<div class="sticker-dock">${html}</div>`;
-    }
-
-    function pushGiftPopup(ev) {
-      const giftBody = getBody("gift_stage");
-      const theme = state?.gift_theme || "cyber_neon";
+    function pushGift(ev) {
+      const theme = state?.gift_theme || "tiktok_pulse";
       if (state?.toggles?.gift_popup) {
         const card = document.createElement("div");
-        card.className = `gift-popup theme-${theme}`;
+        card.className = `gift-pop theme-${theme}`;
         card.innerHTML = `
-          <div style="font-size:32px">${ev.gift_img ? `<img src="${escHtml(ev.gift_img)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px">` : "🌹"}</div>
-          <div style="flex:1">
-            <div style="font-size:10px;font-weight:800;opacity:0.8;letter-spacing:.08em">GIFT MASUK • ${escHtml(state?.username || "@LIVE")}</div>
-            <div style="font-size:16px;font-weight:900">${escHtml(ev.user)}</div>
-            <div style="font-size:13px;font-weight:700;opacity:0.9">Kirim ${escHtml(ev.gift_name)} ×${ev.count}</div>
+          ${avatar(ev.user, ev.avatar, 40)}
+          <div class="gift-info">
+            <div class="gift-user">${esc(ev.user)}</div>
+            <div class="gift-desc">mengirim <b>${esc(ev.gift_name)}</b> · <i class="coin"></i>${fmt(ev.coins)}</div>
           </div>
-          <div style="font-size:16px;font-weight:900;color:#fbbf24">+${ev.coins}🪙</div>
-        `;
-        giftBody.appendChild(card);
-        setTimeout(() => card.remove(), 4200);
+          <div class="gift-icon">${ev.gift_img ? `<img src="${esc(ev.gift_img)}" alt="">` : giftEmoji(ev.gift_name)}</div>
+          <div class="gift-combo"><span class="x">x</span>${fmt(ev.count)}</div>`;
+        stackPush(card, 4600);
       }
-
       if (ev.gacha_drop) {
         const d = ev.gacha_drop;
-        const gCard = document.createElement("div");
-        gCard.className = `gift-popup theme-gold_sultan`;
-        gCard.style.borderColor = d.color || "#fbbf24";
-        gCard.innerHTML = `
-          <div style="font-size:30px">${escHtml(d.icon || "🎁")}</div>
-          <div style="flex:1">
-            <div style="font-size:10px;font-weight:900;color:${escHtml(d.color)}">🎁 MYSTERY BOX GACHA • ${escHtml(d.rarity)}</div>
-            <div style="font-size:14px;font-weight:900">${escHtml(d.user)} dapet: ${escHtml(d.prize)}</div>
-          </div>
-        `;
-        giftBody.appendChild(gCard);
-        setTimeout(() => gCard.remove(), 4800);
+        const r = String(d.rarity || "COMMON").toLowerCase();
+        const g = document.createElement("div");
+        g.className = `gacha-pop r-${r}`;
+        g.innerHTML = `
+          <div class="gacha-box">${icon("box", 22)}</div>
+          <div class="gacha-info">
+            <div class="gacha-rarity">${icon("sparkles", 10)} ${esc(d.rarity)} DROP</div>
+            <div class="gacha-prize">${esc(d.prize)}</div>
+            <div class="gacha-user">${esc(d.user)} membuka Mystery Box</div>
+          </div>`;
+        setTimeout(() => stackPush(g, 5200), 350);
       }
-
+      if (ev.king_changed) {
+        const kc = body("king_throne")?.querySelector(".king");
+        if (kc) {
+          kc.classList.remove("coup");
+          void kc.offsetWidth;
+          kc.classList.add("coup");
+        }
+      }
       if (ev.tts_url) playSound(ev.tts_url, state?.tts?.volume ?? 0.9);
       if (ev.sfx) playSound(`/api/sfx/file/${ev.sfx}.mp3`, 0.78);
       if (ev.shake) triggerScreenFx("jedag_jedug", 1800);
     }
 
-    function pushComment(ev) {
-      if (state?.toggles?.pin_comment) {
-        const body = getBody("chat_pin");
-        body.innerHTML = `
-          <div class="chat-pin-card">
-            <span style="font-size:10px;font-weight:900;color:#38bdf8;letter-spacing:.06em">${ev.tts_url ? "🎙️ BACA KOMEN AI" : "💬 KOMEN LIVE"}</span>
-            <div style="margin-top:2px"><b>${escHtml(ev.user)}:</b> ${escHtml(ev.text)}</div>
-          </div>
-        `;
-      }
-      if (ev.tts_url) {
-        playSound(ev.tts_url, state?.tts?.volume ?? 0.9);
-      } else if (state?.toggles?.tts_comment && ev.text && !ev.tts_url) {
-        fallbackWebTTS(`${ev.user} bilang ${ev.text}`);
-      }
+    function pushToast(kind, user) {
+      const meta =
+        kind === "follow"
+          ? { ic: "userplus", txt: "mulai mengikuti" }
+          : { ic: "share", txt: "membagikan LIVE ini" };
+      const el = document.createElement("div");
+      el.className = `ev-toast ${kind}`;
+      el.innerHTML = `<span class="ev-ic">${icon(meta.ic, 13)}</span><span><b>${esc(user)}</b> ${meta.txt}</span>`;
+      stackPush(el, 3600);
     }
 
-    function pushToast(text, borderColor = "#10b981") {
-      const giftBody = getBody("gift_stage");
-      const p = document.createElement("div");
-      p.className = "toast-pill";
-      p.style.borderColor = borderColor;
-      p.textContent = text;
-      giftBody.appendChild(p);
-      setTimeout(() => p.remove(), 3400);
+    function pushComment(ev) {
+      if (state?.toggles?.pin_comment) {
+        const b = body("chat_pin");
+        b._sig = null;
+        b.innerHTML = `
+          <div class="w-card chat ${ev.tts_url ? "reading" : ""}">
+            ${avatar(ev.user, ev.avatar, 34)}
+            <div class="chat-body">
+              <div class="chat-head">
+                <span class="chat-user">${esc(ev.user)}</span>
+                ${
+                  ev.tts_url
+                    ? `<span class="chat-ai"><span class="wave"><i></i><i></i><i></i><i></i></span>AI membaca</span>`
+                    : `<span class="chat-tag">komentar</span>`
+                }
+              </div>
+              <div class="chat-text">${esc(ev.text)}</div>
+            </div>
+          </div>`;
+      }
+      if (ev.tts_url) playSound(ev.tts_url, state?.tts?.volume ?? 0.9);
     }
 
     function pushSubtitle(ev) {
       if (!state?.subtitle?.enabled) return;
-      const body = getBody("subtitle_box");
       const s = state.subtitle;
       const words = String(ev.text || "").trim().split(/\s+/).filter(Boolean).slice(-8);
-      if (!words.length) { body.innerHTML = ""; return; }
-      const mid = Math.floor(words.length / 2);
-      const wordHtml = words.map((w, idx) =>
-        `<span class="sub-w ${idx === mid ? "spot" : ""}" style="--idx:${idx}; font-size:${Number(s.font_size || 34)}px; color:${escHtml(s.color || "#fff")}">${escHtml(w)}</span>`
-      ).join("");
-      body.innerHTML = `
-        <div class="sub-stage sub-style-${escHtml(s.style || "cyber_kinetic")}">
-          <div class="sub-words layout-${escHtml(s.layout || "inline")}">${wordHtml}</div>
-          ${s.dual_translate && ev.translated ? `<div class="sub-trans">${escHtml(ev.translated)}</div>` : ""}
-        </div>
-      `;
-      clearTimeout(subtitleClearTimer);
-      if (ev.is_final) {
-        subtitleClearTimer = setTimeout(() => { body.innerHTML = ""; }, 4500);
+      const b = body("subtitle_box");
+      b._sig = null;
+      if (!words.length) {
+        b.innerHTML = "";
+        return;
       }
+      const mid = Math.floor(words.length / 2);
+      b.innerHTML = `
+        <div class="sub-stage sub-style-${esc(s.style || "cyber_kinetic")}" style="--sub-accent:${esc(s.accent_color || "#25f4ee")}">
+          <div class="sub-words layout-${esc(s.layout || "inline")}">
+            ${words
+              .map(
+                (w, i) =>
+                  `<span class="sub-w ${i === mid ? "spot" : ""}" style="--idx:${i};font-size:${Number(s.font_size || 30)}px;color:${esc(
+                    s.color || "#fff"
+                  )}">${esc(w)}</span>`
+              )
+              .join("")}
+          </div>
+          ${s.dual_translate && ev.translated ? `<div class="sub-trans">${esc(ev.translated)}</div>` : ""}
+        </div>`;
+      clearTimeout(subClearTimer);
+      if (ev.is_final) subClearTimer = setTimeout(() => (b.innerHTML = ""), 4500);
     }
 
     function triggerScreenFx(fxId, durationMs = 2400) {
-      const cls = `fx-${fxId}`;
-      stageRoot.className = stageRoot.className.replace(/\bfx-\S+/g, "").trim() + " " + cls;
-      clearTimeout(activeFxTimer);
-      activeFxTimer = setTimeout(() => {
-        stageRoot.classList.remove(cls);
-      }, durationMs);
+      stage.className = stage.className.replace(/\bfx-\S+/g, "").trim();
+      void stage.offsetWidth;
+      stage.classList.add(`fx-${fxId}`);
+      clearTimeout(fxTimer);
+      fxTimer = setTimeout(() => stage.classList.remove(`fx-${fxId}`), durationMs);
     }
+
+    const SAB_ICON = {
+      blur_total: "eye", upside_down: "refresh", emoji_rain: "sparkles", glitch_chaos: "zap",
+      flashlight: "gauge", earthquake: "bomb", sticker_bomb: "sticker", ice_freeze: "timer",
+    };
 
     function triggerSabotage(ev) {
       clearSabotage();
-      const cls = `sab-${ev.id}`;
-      stageRoot.classList.add(cls);
-      sabBannerMount.innerHTML = `<div class="sab-banner">${escHtml(ev.icon || "⚡")} SABOTASE: ${escHtml(ev.name)} (${escHtml(ev.by || "Viewer")})!</div>`;
+      stage.classList.add(`sab-${ev.id}`);
+      sabMount.innerHTML = `
+        <div class="sab-banner">
+          <div class="sab-ic">${icon(SAB_ICON[ev.id] || "bomb", 22)}</div>
+          <div>
+            <div class="sab-title">Layar Disabotase!</div>
+            <div class="sab-name">${esc(ev.name)}</div>
+            <div class="sab-by">oleh ${esc(ev.by || "Penonton")} · kirim gift buat perbaiki</div>
+          </div>
+        </div>`;
       if (ev.id === "emoji_rain" || ev.id === "sticker_bomb") {
-        const emojis = ev.id === "emoji_rain" ? ["🔥", "💀", "🌹", "⚡", "😂", "👑"] : ["💥", "💢", "✨", "👾", "🚨"];
-        rainInterval = setInterval(() => {
-          const drop = document.createElement("div");
-          drop.className = "emoji-rain-drop";
-          drop.style.left = `${Math.random() * 90 + 5}%`;
-          drop.textContent = emojis[Math.floor(Math.random() * emojis.length)];
-          stageRoot.appendChild(drop);
-          setTimeout(() => drop.remove(), 2500);
-        }, 160);
+        const pool = ev.id === "emoji_rain" ? ["🔥", "💀", "🌹", "⚡", "😂", "👑"] : ["💥", "💢", "✨", "👾", "🚨"];
+        rainTimer = setInterval(() => {
+          const d = document.createElement("div");
+          d.className = "rain-drop";
+          d.style.left = `${Math.random() * 92 + 4}%`;
+          d.style.fontSize = `${22 + Math.random() * 18}px`;
+          d.textContent = pool[Math.floor(Math.random() * pool.length)];
+          stage.appendChild(d);
+          setTimeout(() => d.remove(), 2600);
+        }, 150);
       }
-      activeSabTimer = setTimeout(clearSabotage, 11000);
+      sabTimer = setTimeout(clearSabotage, 11000);
     }
 
     function clearSabotage() {
-      stageRoot.className = stageRoot.className.replace(/\bsab-\S+/g, "").trim();
-      sabBannerMount.innerHTML = "";
-      clearInterval(rainInterval);
-      clearTimeout(activeSabTimer);
+      stage.className = stage.className.replace(/\bsab-\S+/g, "").trim();
+      sabMount.innerHTML = "";
+      clearInterval(rainTimer);
+      clearTimeout(sabTimer);
     }
 
     function handleEvent(msg) {
       if (!msg || !msg.type) return;
-      if (msg.type === "state_sync") {
-        renderState(msg.state);
-      } else if (msg.type === "gift") {
-        if (state) {
-          state.games = msg.state_games;
-          state.top_gifters = msg.top_gifters;
-          renderKing();
-          renderTug();
-          renderBillboard();
-          renderTopGifters();
-        }
-        pushGiftPopup(msg);
-        if (msg.sabotage_event) {
-          if (msg.sabotage_event.action === "repair") clearSabotage();
-          else triggerSabotage(msg.sabotage_event);
-        }
-      } else if (msg.type === "comment") {
-        if (state) renderTug();
-        pushComment(msg);
-      } else if (msg.type === "follow") {
-        pushToast(`➕ ${msg.user} mulai mengikuti LIVE!`, "#10b981");
-      } else if (msg.type === "share") {
-        pushToast(`↗️ ${msg.user} membagikan LIVE ini!`, "#38bdf8");
-      } else if (msg.type === "like") {
-        if (state) {
-          state.tap_likes = msg.tap_likes;
-          renderTopGifters();
-        }
-      } else if (msg.type === "subtitle") {
-        pushSubtitle(msg);
-      } else if (msg.type === "screen_fx") {
-        triggerScreenFx(msg.fx_id, msg.duration_ms);
-      } else if (msg.type === "sabotage") {
-        triggerSabotage(msg);
-      } else if (msg.type === "sabotage_clear") {
-        clearSabotage();
-      } else if (msg.type === "sfx") {
-        playSound(msg.url, 0.88);
-      } else if (msg.type === "stickers_updated") {
-        fetch("/api/catalog").then((r) => r.json()).then((cat) => { catalog = cat; renderStickers(); });
+      switch (msg.type) {
+        case "state_sync":
+          renderState(msg.state);
+          break;
+        case "gift":
+          if (state) {
+            state.games = msg.state_games;
+            state.top_gifters = msg.top_gifters;
+            renderKing();
+            renderTug();
+            renderBillboard();
+            renderLeaderboard();
+          }
+          pushGift(msg);
+          if (msg.sabotage_event) {
+            if (msg.sabotage_event.action === "repair") clearSabotage();
+            else triggerSabotage(msg.sabotage_event);
+          }
+          break;
+        case "comment":
+          pushComment(msg);
+          break;
+        case "follow":
+          pushToast("follow", msg.user);
+          break;
+        case "share":
+          pushToast("share", msg.user);
+          break;
+        case "like":
+          if (state) {
+            state.tap_likes = msg.tap_likes;
+            bumpTap();
+          }
+          break;
+        case "subtitle":
+          pushSubtitle(msg);
+          break;
+        case "screen_fx":
+          triggerScreenFx(msg.fx_id, msg.duration_ms);
+          break;
+        case "sabotage":
+          triggerSabotage(msg);
+          break;
+        case "sabotage_clear":
+          clearSabotage();
+          break;
+        case "sfx":
+          playSound(msg.url, 0.88);
+          break;
+        case "stickers_updated":
+          fetch("/api/catalog")
+            .then((r) => r.json())
+            .then((cat) => {
+              catalog = cat;
+              renderStickers();
+            });
+          break;
+        default:
+          break;
       }
     }
 
-    return {
-      renderState,
-      handleEvent,
-      selectSlot,
-      triggerScreenFx,
-      getSelectedSlot: () => selectedSlot,
-    };
+    function setScene(mode) {
+      if (!sceneEl) return;
+      sceneEl.classList.remove("transparent", "green");
+      if (mode === "transparent" || mode === "green") sceneEl.classList.add(mode);
+    }
+
+    fit();
+    return { renderState, handleEvent, select, triggerScreenFx, setScene, getSelected: () => selected };
   }
 
-  global.LiveStageOverlay = { createOverlayEngine, SLOT_META };
+  global.LiveStageOverlay = { createOverlayEngine, SLOT_META, stickerHtml, avatar, esc };
 })(window);

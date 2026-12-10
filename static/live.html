@@ -6,54 +6,44 @@
   <title>LiveStage Studio — 1-Link OBS Overlay</title>
   <link rel="stylesheet" href="/static/overlay.css" />
   <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: transparent !important;
-      overflow: hidden;
-    }
-    #obsMount {
-      width: 100vw;
-      height: 100vh;
-    }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent !important; overflow: hidden; }
+    #obsMount { width: 100vw; height: 100vh; }
   </style>
 </head>
 <body>
   <div id="obsMount"></div>
+  <script src="/static/icons.js"></script>
   <script src="/static/overlay_engine.js"></script>
   <script>
     (async function () {
-      const mount = document.getElementById("obsMount");
-      const engine = window.LiveStageOverlay.createOverlayEngine(mount, {
+      const qAspect = new URLSearchParams(location.search).get("aspect");
+      const engine = window.LiveStageOverlay.createOverlayEngine(document.getElementById("obsMount"), {
         editMode: false,
         playAudio: true,
       });
-
+      function patchAspect(st) {
+        if (st && (qAspect === "9:16" || qAspect === "16:9")) st.canvas_aspect = qAspect;
+        return st;
+      }
       const [state, catalog] = await Promise.all([
         fetch("/api/state").then((r) => r.json()),
         fetch("/api/catalog").then((r) => r.json()),
       ]);
-      engine.renderState(state, catalog);
-      document.body.classList.toggle("lite-mode", Boolean(state.lite_mode));
+      engine.renderState(patchAspect(state), catalog);
 
       function connectWS() {
         const proto = location.protocol === "https:" ? "wss:" : "ws:";
         const ws = new WebSocket(`${proto}//${location.host}/ws`);
+        let ping = null;
+        ws.onopen = () => { ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 20000); };
         ws.onmessage = (e) => {
           try {
-            const msg = JSON.parse(e.data);
-            if (msg.type === "state_sync" && msg.state) {
-              document.body.classList.toggle("lite-mode", Boolean(msg.state.lite_mode));
-            }
-            engine.handleEvent(msg);
+            const m = JSON.parse(e.data);
+            if (m.type === "state_sync" && m.state) patchAspect(m.state);
+            engine.handleEvent(m);
           } catch (_) {}
         };
-        ws.onclose = () => setTimeout(connectWS, 1500);
-        setInterval(() => {
-          if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping" }));
-        }, 20000);
+        ws.onclose = () => { clearInterval(ping); setTimeout(connectWS, 1500); };
       }
       connectWS();
     })();

@@ -5,3 +5,5 @@ TikTokLive>=7.0.0
 edge-tts>=7.0.0
 httpx>=0.27.0
 python-multipart>=0.0.12
+pycaw>=20240210
+comtypes>=1.4.0

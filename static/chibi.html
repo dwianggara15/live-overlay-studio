@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiveStage Chibi — Auto Mic PNGTuber</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      user-select: none;
+    }
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 10px;
+    }
+    .avatar-wrap {
+      position: relative;
+      width: min(92vmin, 460px);
+      height: min(92vmin, 460px);
+      transform-origin: center bottom;
+      transition: transform 85ms cubic-bezier(0.2, 1.25, 0.35, 1), filter 180ms ease;
+      will-change: transform;
+    }
+    .avatar-wrap.talking {
+      transform: translateY(-13px) scale(calc(var(--sc, 1) * 1.035), calc(var(--sc, 1) * 0.985));
+    }
+    .avatar-wrap.idle-breathe {
+      transform: scale(var(--sc, 1));
+      animation: idleBreathe 3.2s ease-in-out infinite;
+    }
+    .avatar-wrap.afk-sleep {
+      animation: sleepBreathe 2.8s ease-in-out infinite;
+      filter: brightness(0.86);
+    }
+    .avatar-wrap.angry-shake {
+      animation: angryShake 0.22s ease-in-out infinite;
+    }
+    .avatar-wrap.shock-pop {
+      animation: shockPop 0.38s cubic-bezier(0.18, 1.35, 0.4, 1);
+    }
+    .avatar-wrap img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .avatar-wrap img.active { opacity: 1; }
+    @keyframes idleBreathe {
+      0%, 100% { transform: scale(var(--sc, 1)) translateY(0); }
+      50% { transform: scale(calc(var(--sc, 1) * 1.008), calc(var(--sc, 1) * 0.992)) translateY(2px); }
+    }
+    @keyframes sleepBreathe {
+      0%, 100% { transform: scale(var(--sc, 1)) translateY(0); }
+      50% { transform: scale(calc(var(--sc, 1) * 1.01), calc(var(--sc, 1) * 0.98)) translateY(5px); }
+    }
+    @keyframes angryShake {
+      0%, 100% { transform: scale(var(--sc, 1)) translate(0, 0); }
+      25% { transform: scale(var(--sc, 1)) translate(-4px, -2px); }
+      75% { transform: scale(var(--sc, 1)) translate(4px, 1px); }
+    }
+    @keyframes shockPop {
+      0% { transform: scale(calc(var(--sc, 1) * 0.94)); }
+      45% { transform: scale(calc(var(--sc, 1) * 1.08)) translateY(-18px); }
+      100% { transform: scale(var(--sc, 1)) translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="avatar-wrap idle-breathe" id="avatarWrap">
+      <img id="img-idle" class="active" src="/static/chibi/idle.webp" alt="" />
+      <img id="img-talk" src="/static/chibi/talk.webp" alt="" />
+      <img id="img-angry" src="/static/chibi/angry.webp" alt="" />
+      <img id="img-shock" src="/static/chibi/shock.webp" alt="" />
+      <img id="img-afk" src="/static/chibi/afk.webp" alt="" />
+      <img id="img-deafen" src="/static/chibi/deafen.webp" alt="" />
+    </div>
+  </div>
+  <script>
+    (function () {
+      const wrap = document.getElementById("avatarWrap");
+      const imgs = {
+        idle: document.getElementById("img-idle"),
+        talk: document.getElementById("img-talk"),
+        angry: document.getElementById("img-angry"),
+        shock: document.getElementById("img-shock"),
+        afk: document.getElementById("img-afk"),
+        deafen: document.getElementById("img-deafen"),
+      };
+      function show(k) {
+        for (const key in imgs) imgs[key].classList.toggle("active", key === k);
+      }
+      function applyState(mode, talking, sc) {
+        wrap.style.setProperty("--sc", String(sc || 1));
+        wrap.classList.remove("talking", "idle-breathe", "afk-sleep", "angry-shake", "shock-pop");
+        if (mode === "angry") {
+          show("angry");
+          if (talking) wrap.classList.add("angry-shake");
+        } else if (mode === "shock") {
+          show("shock");
+          wrap.classList.add("shock-pop");
+        } else if (mode === "afk") {
+          show("afk");
+          wrap.classList.add("afk-sleep");
+        } else if (mode === "deafen") {
+          show("deafen");
+        } else {
+          show(talking ? "talk" : "idle");
+          wrap.classList.add(talking ? "talking" : "idle-breathe");
+        }
+      }
+      function connect() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws`);
+        let ping = null;
+        ws.onopen = () => { ping = setInterval(() => ws.readyState === 1 && ws.send('{"type":"ping"}'), 20000); };
+        ws.onmessage = (e) => {
+          try {
+            const m = JSON.parse(e.data);
+            if (m.type === "chibi_state") applyState(m.mode, m.talking, m.scale);
+          } catch (_) {}
+        };
+        ws.onclose = () => { clearInterval(ping); setTimeout(connect, 1500); };
+      }
+      connect();
+    })();
+  </script>
+</body>
+</html>

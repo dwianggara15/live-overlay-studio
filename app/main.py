@@ -1,5 +1,6 @@
 import json
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -24,10 +25,9 @@ from app.config import (
     TTS_CACHE_DIR,
     default_studio_state,
 )
+from app.mic_meter import MicMeterService
 from app.tiktok_bridge import StudioEngine
 from app.tts import VOICES
-
-fast_app = FastAPI(title="LiveStage Studio — All-in-One TikTok Live Overlays", version="1.1.0")
 
 
 class WSManager:
@@ -55,6 +55,27 @@ class WSManager:
 
 ws_manager = WSManager()
 engine = StudioEngine(broadcaster=ws_manager.broadcast)
+mic_meter = MicMeterService(get_state=lambda: engine.state, broadcaster=ws_manager.broadcast)
+engine.on_reaction = mic_meter.trigger_reaction
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await mic_meter.start()
+    await engine.start_auto_connect()
+    try:
+        yield
+    finally:
+        await engine.stop_auto_connect()
+        await mic_meter.stop()
+        await engine.disconnect_tiktok(silent=True)
+
+
+fast_app = FastAPI(
+    title="LiveStage Studio — All-in-One TikTok Live Overlays",
+    version="2.0.0",
+    lifespan=lifespan,
+)
 
 
 class ConnectReq(BaseModel):
@@ -116,6 +137,24 @@ async def cockpit_page() -> FileResponse:
 @fast_app.get("/overlay", response_class=HTMLResponse)
 async def overlay_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "live.html")
+
+
+@fast_app.get("/chibi", response_class=HTMLResponse)
+async def chibi_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "chibi.html")
+
+
+@fast_app.get("/api/mic/level")
+async def get_mic_level() -> dict[str, Any]:
+    return {"level": mic_meter.last_level, "talking": mic_meter.talking}
+
+
+@fast_app.post("/api/chibi/react/{reaction}")
+async def react_chibi(reaction: str, duration: float = 2.5) -> dict[str, Any]:
+    if reaction not in ("auto", "idle", "talk", "angry", "shock", "afk", "deafen"):
+        raise HTTPException(status_code=400, detail="Unknown Chibi reaction")
+    mic_meter.trigger_reaction(reaction, duration)
+    return {"ok": True}
 
 
 @fast_app.get("/api/catalog")

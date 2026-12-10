@@ -24,6 +24,15 @@ def run_tests() -> None:
     r_overlay = client.get("/overlay")
     assert r_overlay.status_code == 200
 
+    r_chibi = client.get("/chibi")
+    assert r_chibi.status_code == 200 and "/static/chibi/idle.webp" in r_chibi.text
+
+    r_mic = client.get("/api/mic/level")
+    assert r_mic.status_code == 200 and "level" in r_mic.json()
+
+    r_react = client.post("/api/chibi/react/shock")
+    assert r_react.status_code == 200
+
     # 2. Catalog counts match full TriVisual/LiveThree feature parity
     cat = client.get("/api/catalog").json()
     assert len(cat["running_text_templates"]) == 20

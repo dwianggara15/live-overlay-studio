@@ -50,6 +50,9 @@ class StudioEngine:
         self.state: dict[str, Any] = self._load_state()
         self.client: TikTokLiveClient | None = None
         self._client_task: asyncio.Task | None = None
+        self._auto_task: asyncio.Task | None = None
+        self._auto_running: bool = False
+        self.on_reaction: Callable[[str, float], None] | None = None
         self.last_error: str | None = None
         self.tts_queue_lock = asyncio.Lock()
 
@@ -78,9 +81,44 @@ class StudioEngine:
         except Exception:
             pass
 
+    async def start_auto_connect(self) -> None:
+        if self._auto_task and not self._auto_task.done():
+            return
+        self._auto_running = True
+        self._auto_task = asyncio.create_task(self._auto_connect_loop())
+
+    async def stop_auto_connect(self) -> None:
+        self._auto_running = False
+        if self._auto_task and not self._auto_task.done():
+            self._auto_task.cancel()
+            try:
+                await self._auto_task
+            except asyncio.CancelledError:
+                pass
+
+    async def _auto_connect_loop(self) -> None:
+        await asyncio.sleep(3.0)
+        while self._auto_running:
+            try:
+                if (
+                    self.state.get("auto_connect", True)
+                    and not self.state.get("connected")
+                    and (self._client_task is None or self._client_task.done())
+                ):
+                    uname = str(self.state.get("username") or "").strip().lstrip("@")
+                    if uname:
+                        probe = TikTokLiveClient(unique_id=f"@{uname}")
+                        if await probe.is_live():
+                            await self.connect_tiktok(f"@{uname}")
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                pass
+            await asyncio.sleep(18.0)
+
     async def update_state(self, patch: dict[str, Any]) -> dict[str, Any]:
         for k, v in patch.items():
-            if k in ("toggles", "tts", "running_text", "subtitle", "games", "hotkey_sfx"):
+            if k in ("toggles", "tts", "running_text", "subtitle", "games", "hotkey_sfx", "chibi"):
                 if isinstance(v, dict) and isinstance(self.state.get(k), dict):
                     if k == "games":
                         for gk, gv in v.items():
@@ -88,12 +126,13 @@ class StudioEngine:
                                 self.state["games"][gk].update(gv)
                     else:
                         self.state[k].update(v)
-            elif k == "widget_transforms" and isinstance(v, dict):
+            elif k in ("widget_transforms", "widget_transforms_land") and isinstance(v, dict):
+                target_map = self.state.setdefault(k, {})
                 for wk, wv in v.items():
                     if isinstance(wv, dict):
-                        cur = self.state["widget_transforms"].get(wk, {})
+                        cur = target_map.get(wk, {})
                         cur.update(wv)
-                        self.state["widget_transforms"][wk] = cur
+                        target_map[wk] = cur
             else:
                 self.state[k] = v
         self.save_state()
@@ -357,6 +396,11 @@ class StudioEngine:
                     tts_url = f"/api/tts/{fname}"
 
         self.save_state()
+        if self.on_reaction:
+            if sab_event and sab_event.get("action") == "sabotage":
+                self.on_reaction("angry", 3.0)
+            else:
+                self.on_reaction("shock", 2.2)
         await self.broadcast({
             "type": "gift",
             "user": user,

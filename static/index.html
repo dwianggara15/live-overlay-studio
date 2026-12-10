@@ -3,51 +3,53 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LiveStage Studio — All-in-One TikTok Live Overlay Cockpit</title>
+  <title>LiveStage Studio v2 — TikTok Live & Chibi Cockpit</title>
   <link rel="stylesheet" href="/static/overlay.css" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="cockpit-shell">
-    <!-- TOP BAR -->
+  <div class="cockpit">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <span class="brand-mark" data-icon="radio" data-size="16"></span>
         <span>LiveStage Studio</span>
-        <span class="ver-pill">v1.1.0 • FREE ALL-IN-ONE</span>
+        <span class="pill cyan">v2.0 • AUTO TIKTOK + CHIBI</span>
       </div>
       <div class="top-actions">
-        <span id="statusBadge" class="status-badge">● READY</span>
-        <span id="statCounts" class="status-badge">👁️ 0 • ❤️ 0</span>
-        <button id="btnAspect" class="btn">📱 9:16</button>
-        <button id="btnLiteMode" class="btn">⚡ Mode Ringan: OFF</button>
-        <button id="btnCopyLive" class="btn primary">🔗 Salin 1-Link OBS (/live)</button>
-        <a href="/live" target="_blank" class="btn">↗ Buka Layar OBS</a>
+        <span id="statusBadge" class="pill">● STANDBY AUTO</span>
+        <span id="statCounts" class="pill"><span data-icon="eye" data-size="13"></span> 0 · <span data-icon="heart" data-size="13"></span> 0</span>
+        <button id="btnAspect" class="btn" data-icon="smartphone">9:16</button>
+        <button id="btnLiteMode" class="btn" data-icon="zap">Mode Ringan: OFF</button>
+        <button id="btnCopyLive" class="btn primary" data-icon="copy">Salin Link OBS (/live)</button>
+        <a href="/live" target="_blank" class="btn" data-icon="external">Layar OBS</a>
       </div>
     </header>
 
-    <!-- MAIN COCKPIT -->
-    <div class="main-grid">
-      <!-- LEFT: LIVE 9:16 3D CANVAS -->
+    <div class="workspace">
+      <!-- LEFT: LIVE INTERACTIVE PREVIEW -->
       <section class="panel">
-        <div class="canvas-header">
+        <div class="canvas-head">
           <div>
-            <b style="font-size:13px">Kanvas Live & Tembok 3D</b>
-            <div style="font-size:11px;color:#94a3b8">Drag widget • Atur Rotasi 3D / Skew</div>
+            <b style="font-size:13px">Kanvas Live &amp; Tembok 3D</b>
+            <div style="font-size:11px;color:var(--muted)">Drag widget langsung • Preview identik OBS</div>
           </div>
-          <span class="ver-pill" id="selectedSlotBadge">Pilih widget</span>
+          <div class="seg" id="sceneModeSeg">
+            <button class="active" data-scene="game">TikTok</button>
+            <button data-scene="transparent">Transparan</button>
+            <button data-scene="green">Green</button>
+          </div>
         </div>
 
-        <div class="canvas-frame-wrap">
-          <div class="canvas-box" id="previewCanvasBox"></div>
+        <div class="stage-wrap">
+          <div class="stage-frame" id="previewCanvasBox"></div>
         </div>
 
-        <div class="transform-bar">
+        <div class="t3d-box">
           <div class="row" style="justify-content:space-between">
-            <span><b>Tembok 3D:</b> <span id="trTargetName">running_text</span></span>
-            <button id="btnLockWidget" class="btn" style="padding:3px 8px">🔓 Unlock</button>
+            <span style="font-size:11.5px"><b>Tembok 3D:</b> <span id="trTargetName" style="color:var(--cyan)">running_text</span></span>
+            <button id="btnLockWidget" class="btn" style="padding:4px 9px;font-size:11px">Unlock</button>
           </div>
-          <div class="transform-grid">
+          <div class="t3d-grid">
             <label>Scale <input type="range" id="trScale" min="0.5" max="1.6" step="0.05" value="1" /></label>
             <label>RotX 3D <input type="range" id="trRotX" min="-45" max="45" step="1" value="0" /></label>
             <label>RotY 3D <input type="range" id="trRotY" min="-45" max="45" step="1" value="0" /></label>
@@ -55,91 +57,134 @@
           </div>
         </div>
 
-        <div class="sim-bar">
-          <button class="btn" onclick="simGift('Rose',1,1)">🌹 Tes Rose x1</button>
-          <button class="btn gold" onclick="simGift('Galaxy',1,50)">👑 Tes Sultan (50)</button>
-          <button class="btn" onclick="simComment()">🎙️ Tes Komen AI</button>
-          <button class="btn" onclick="simFollow()">➕ Follow</button>
-          <button class="btn" onclick="simLike()">❤️ Tap +50</button>
-          <button class="btn danger" onclick="resetGames()">♻️ Reset</button>
+        <div class="sim-grid">
+          <button class="btn" onclick="simGift('Rose',1,1)">🌹 Rose x1</button>
+          <button class="btn gold" onclick="simGift('Galaxy',1,50)">👑 Sultan (50)</button>
+          <button class="btn" onclick="simComment()" data-icon="mic">Komen AI</button>
+          <button class="btn" onclick="simFollow()" data-icon="userplus">Follow</button>
+          <button class="btn" onclick="simLike()" data-icon="heart">Tap +50</button>
+          <button class="btn danger" onclick="resetGames()" data-icon="refresh">Reset</button>
         </div>
       </section>
 
-      <!-- RIGHT: PILOT CONTROL TABS -->
+      <!-- RIGHT: CONTROLS -->
       <section class="panel">
-        <div class="tab-bar">
-          <button class="tab-btn active" data-tab="pilot">🎛️ Pilot & Koneksi</button>
-          <button class="tab-btn" data-tab="cuan">👑 5 Interaksi Cuan</button>
-          <button class="tab-btn" data-tab="subtitle">🎙️ Subtitle Kinetik</button>
-          <button class="tab-btn" data-tab="marquee">📰 Running Text & Stiker</button>
-          <button class="tab-btn" data-tab="fx">⚡ Efek Layar OBS</button>
-          <button class="tab-btn" data-tab="sfx">🔊 Soundboard (F1-F9)</button>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="pilot" data-icon="plug">Pilot &amp; Auto</button>
+          <button class="tab-btn" data-tab="chibi" data-icon="sparkles">Chibi PNGTuber</button>
+          <button class="tab-btn" data-tab="cuan" data-icon="crown">5 Interaksi Cuan</button>
+          <button class="tab-btn" data-tab="subtitle" data-icon="captions">Subtitle Kinetik</button>
+          <button class="tab-btn" data-tab="marquee" data-icon="type">Running Text &amp; Stiker</button>
+          <button class="tab-btn" data-tab="fx" data-icon="wand">Efek OBS</button>
+          <button class="tab-btn" data-tab="sfx" data-icon="volume">Soundboard</button>
         </div>
 
-        <div class="tab-body">
-          <!-- TAB 1: PILOT & KONEKSI -->
+        <div class="tab-scroll">
+          <!-- TAB 1: PILOT -->
           <div class="tab-pane active" id="tab-pilot">
             <div class="card">
-              <h3>🔗 Koneksi TikTok LIVE Langsung (Gratis Tanpa Kuota)</h3>
+              <h3><span class="h-left" data-icon="radio">Koneksi TikTok LIVE Otomatis</span><label style="font-size:11px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkAutoConnect" /> Auto-Connect saat LIVE</label></h3>
               <div class="row">
                 <input type="text" id="inUsername" placeholder="@gijeenn" style="flex:1" />
-                <button id="btnConnect" class="btn primary">Hubungkan LIVE</button>
+                <button id="btnConnect" class="btn primary">Hubungkan Sekarang</button>
                 <button id="btnDisconnect" class="btn danger">Putuskan</button>
               </div>
-              <div style="font-size:11px;color:#94a3b8;margin-top:8px">
-                Pastikan akun kamu sedang LIVE di TikTok sebelum klik Hubungkan. Webhook IndoFinity juga siap di <code>POST /api/event</code>.
-              </div>
-              <div class="obs-link-box" style="margin-top:10px">
-                <span style="flex:1">http://localhost:3500/live</span>
-                <button class="btn" onclick="copyText('http://localhost:3500/live')">Salin Link OBS</button>
+              <div class="grid-2" style="margin-top:10px">
+                <div class="link-row">
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis">http://localhost:3500/live</span>
+                  <button class="btn" onclick="copyText('http://localhost:3500/live', this)">Salin</button>
+                </div>
+                <div class="link-row">
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis">http://localhost:3500/chibi</span>
+                  <button class="btn" onclick="copyText('http://localhost:3500/chibi', this)">Salin</button>
+                </div>
               </div>
             </div>
 
             <div class="card">
-              <h3>⚙️ Saklar Pilot Cepat & Suara AI</h3>
+              <h3><span class="h-left" data-icon="gauge">Saklar Pilot &amp; Suara AI (Edge-TTS)</span></h3>
               <div class="grid-2" id="togglesGrid"></div>
               <div class="grid-2" style="margin-top:10px">
                 <div>
-                  <label style="font-size:11px;color:#94a3b8">Suara Pembaca Komen (Edge-TTS Neural)</label>
+                  <label style="font-size:11px;color:var(--muted)">Suara Pembaca Komen</label>
                   <select id="selTtsVoice"></select>
                 </div>
                 <div>
-                  <label style="font-size:11px;color:#94a3b8">Min Panjang Komen Dibaca</label>
+                  <label style="font-size:11px;color:var(--muted)">Min Panjang Komen Dibaca</label>
                   <input type="number" id="inMinLen" min="1" max="50" value="3" />
                 </div>
               </div>
             </div>
 
             <div class="card">
-              <h3>🎨 14 Tema Kartu Pop-up Gift</h3>
+              <h3><span class="h-left" data-icon="gift">14 Tema Kartu Pop-up Gift</span></h3>
               <div class="chip-grid" id="giftThemesGrid"></div>
             </div>
           </div>
 
-          <!-- TAB 2: 5 INTERAKSI CUAN -->
+          <!-- TAB 2: CHIBI PNGTUBER -->
+          <div class="tab-pane" id="tab-chibi">
+            <div class="card">
+              <h3><span class="h-left" data-icon="sparkles">Chibi PNGTuber Anti-Mati (Sinkron Mic Bonkyo S338)</span></h3>
+              <div class="chibi-preview-box">
+                <div class="chibi-thumb">
+                  <img id="cockpitChibiImg" src="/static/chibi/idle.webp" alt="Chibi" />
+                </div>
+                <div style="flex:1">
+                  <div style="font-size:12px;font-weight:700">Live Mic Meter (Windows Core Audio — Tanpa Brave!)</div>
+                  <div class="mic-bar-bg">
+                    <div class="mic-bar-fill" id="chibiMeterFill"></div>
+                    <div class="mic-bar-th" id="chibiMeterTh"></div>
+                  </div>
+                  <div class="grid-2" style="margin-top:6px">
+                    <label style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:4px">
+                      <span>Sensitivitas Threshold: <b id="lblChibiTh" style="color:var(--text)">0.045</b></span>
+                      <input type="range" id="inChibiThresh" min="0.005" max="0.20" step="0.005" value="0.045" />
+                    </label>
+                    <label style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:4px">
+                      <span>Ukuran Chibi: <b id="lblChibiScale" style="color:var(--text)">1.0x</b></span>
+                      <input type="range" id="inChibiScale" min="0.6" max="1.4" step="0.05" value="1.0" />
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div class="chip-grid" style="margin-top:10px" id="chibiModesGrid">
+                <button class="chip active" data-cmode="auto">Auto Mic (Ngobrol)</button>
+                <button class="chip" data-cmode="angry">Marah (2)</button>
+                <button class="chip" data-cmode="shock">Kaget / Gift (3)</button>
+                <button class="chip" data-cmode="afk">Tidur / AFK (4)</button>
+                <button class="chip" data-cmode="deafen">Deafen (5)</button>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:8px">
+                OBS Browser Source: <code>http://localhost:3500/chibi</code> (transparan otomatis, tidak pernah freeze walaupun Brave diminimize).
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: 5 INTERAKSI CUAN -->
           <div class="tab-pane" id="tab-cuan">
             <div class="card">
-              <h3>👑 1. Rebutan Tahta (King of the Screen)</h3>
+              <h3><span class="h-left" data-icon="crown">1. Rebutan Tahta (King of the Screen)</span></h3>
               <div class="row">
                 <label style="flex:1;font-size:11px">Minimal Kudeta (Koin): <input type="number" id="inKingMin" value="50" /></label>
-                <button class="btn gold" onclick="simGift('Crown',1,60,'Kudeta!')">Tes Kudeta (60🪙)</button>
+                <button class="btn gold" onclick="simGift('Crown',1,60,'Kudeta!')">Tes Kudeta (60)</button>
               </div>
             </div>
 
             <div class="card">
-              <h3>⚔️ 2. Tarik Tambang 2 Kubu (Komen & Gift)</h3>
+              <h3><span class="h-left" data-icon="swords">2. Tarik Tambang 2 Kubu</span></h3>
               <div class="grid-2">
                 <input type="text" id="inTugA" placeholder="Kubu A" />
                 <input type="text" id="inTugB" placeholder="Kubu B" />
               </div>
               <div class="row" style="margin-top:8px">
-                <button class="btn danger" onclick="simCustomComment('TIM SURVIVOR! #a')">Push Kubu A</button>
+                <button class="btn pink" onclick="simCustomComment('TIM SURVIVOR! #a')">Push Kubu A</button>
                 <button class="btn primary" onclick="simCustomComment('TIM KILLER! #b')">Push Kubu B</button>
               </div>
             </div>
 
             <div class="card">
-              <h3>🎁 3. Mystery Box / Gacha (Common → Mythic)</h3>
+              <h3><span class="h-left" data-icon="box">3. Mystery Box / Gacha</span></h3>
               <div class="row">
                 <label style="flex:1;font-size:11px">Min Koin Gacha: <input type="number" id="inGachaMin" value="5" /></label>
                 <button class="btn primary" onclick="simGift('Mystery Box',1,10)">Tes Buka Gacha</button>
@@ -147,13 +192,13 @@
             </div>
 
             <div class="card">
-              <h3>👾 4. Sabotase Layar (8 Efek) & Perbaiki</h3>
+              <h3><span class="h-left" data-icon="bomb">4. Sabotase Layar (8 Efek) &amp; Perbaiki</span></h3>
               <div class="chip-grid" id="sabotageGrid"></div>
-              <button class="btn" style="margin-top:8px" onclick="triggerFx('repair')">🛠️ Perbaiki Layar (Clear)</button>
+              <button class="btn" style="margin-top:8px" onclick="triggerFx('repair')" data-icon="wrench">Perbaiki Layar (Clear)</button>
             </div>
 
             <div class="card">
-              <h3>📌 5. Billboard Sticky Pesan Sultan</h3>
+              <h3><span class="h-left" data-icon="megaphone">5. Billboard Sticky Pesan Sultan</span></h3>
               <div class="row">
                 <input type="text" id="inBbTest" placeholder="Tulis pesan VIP untuk uji..." style="flex:1" />
                 <button class="btn gold" onclick="testBillboard()">Pin ke Billboard</button>
@@ -161,72 +206,72 @@
             </div>
           </div>
 
-          <!-- TAB 3: SUBTITLE KINETIK -->
+          <!-- TAB 4: SUBTITLE -->
           <div class="tab-pane" id="tab-subtitle">
             <div class="card">
-              <h3>🎙️ Live Subtitle Real-Time (Mic / Audio)</h3>
+              <h3><span class="h-left" data-icon="captions">Live Subtitle Real-Time</span></h3>
               <div class="row">
-                <button id="btnMicSub" class="btn primary">🎙️ Mulai Mic Subtitle</button>
+                <button id="btnMicSub" class="btn primary" data-icon="mic">Mulai Mic Subtitle</button>
                 <select id="selSubLang" style="width:160px">
                   <option value="id-ID">Indonesia (id-ID)</option>
                   <option value="en-US">English (en-US)</option>
                   <option value="ja-JP">Jepang (ja-JP)</option>
                 </select>
-                <button class="btn" onclick="exportTranscript('srt')">💾 Export .SRT</button>
-                <button class="btn" onclick="exportTranscript('txt')">📄 Export .TXT</button>
+                <button class="btn" onclick="exportTranscript('srt')" data-icon="download">.SRT</button>
+                <button class="btn" onclick="exportTranscript('txt')" data-icon="download">.TXT</button>
               </div>
               <div class="row" style="margin-top:8px">
-                <input type="text" id="inManualSub" placeholder="Ketik tes subtitle kinetik di sini & Enter..." style="flex:1" />
-                <button class="btn" onclick="sendManualSub()">Kirim</button>
+                <input type="text" id="inManualSub" placeholder="Ketik tes subtitle kinetik di sini &amp; Enter..." style="flex:1" />
+                <button class="btn" onclick="sendManualSub()" data-icon="send">Kirim</button>
               </div>
             </div>
 
             <div class="card">
-              <h3>🧩 8 Pola Layout Kata</h3>
+              <h3><span class="h-left" data-icon="layout">8 Pola Layout Kata</span></h3>
               <div class="chip-grid" id="subLayoutsGrid"></div>
             </div>
 
             <div class="card">
-              <h3>✨ 12 Gaya Teks Kinetik</h3>
+              <h3><span class="h-left" data-icon="sparkles">12 Gaya Teks Kinetik</span></h3>
               <div class="chip-grid" id="subStylesGrid"></div>
             </div>
           </div>
 
-          <!-- TAB 4: RUNNING TEXT & STIKER (20 + 54) -->
+          <!-- TAB 5: RUNNING TEXT & STIKER -->
           <div class="tab-pane" id="tab-marquee">
             <div class="card">
-              <h3>📰 Running Text & 20 Template</h3>
+              <h3><span class="h-left" data-icon="type">Running Text &amp; 20 Template</span></h3>
               <textarea id="inRtText" rows="2"></textarea>
               <div class="grid-3" style="margin-top:8px">
                 <select id="selRtFont"></select>
-                <input type="color" id="inRtColor" value="#38bdf8" style="height:32px;padding:2px" />
+                <input type="color" id="inRtColor" value="#38bdf8" style="height:34px;padding:2px" />
                 <label style="font-size:11px">Miring <input type="range" id="inRtTilt" min="-15" max="15" step="0.5" value="-2.5" /></label>
               </div>
               <div class="chip-grid" id="rtTemplatesGrid" style="margin-top:10px"></div>
             </div>
 
             <div class="card">
-              <h3>🏷️ 54 Stiker Bawaan + Upload Sendiri (PNG/GIF/WebP)</h3>
+              <h3><span class="h-left" data-icon="sticker">54 Stiker Bawaan + Upload (PNG/GIF/WebP)</span></h3>
               <div class="row" style="margin-bottom:8px">
                 <input type="file" id="inStickerUpload" accept=".png,.gif,.webp,.jpg" style="flex:1" />
-                <button class="btn primary" onclick="uploadSticker()">Upload Stiker</button>
+                <button class="btn primary" onclick="uploadSticker()" data-icon="upload">Upload</button>
               </div>
               <div class="chip-grid" id="stickersGrid"></div>
             </div>
           </div>
 
-          <!-- TAB 5: EFEK LAYAR OBS -->
+          <!-- TAB 6: FX -->
           <div class="tab-pane" id="tab-fx">
             <div class="card">
-              <h3>⚡ 7 Efek Layar & Kamera Jedag-Jedug (30/60 FPS)</h3>
+              <h3><span class="h-left" data-icon="wand">7 Efek Layar &amp; Kamera OBS</span></h3>
               <div class="grid-2" id="screenFxGrid"></div>
             </div>
           </div>
 
-          <!-- TAB 6: SOUNDBOARD -->
+          <!-- TAB 7: SOUNDBOARD -->
           <div class="tab-pane" id="tab-sfx">
             <div class="card">
-              <h3>🔊 Soundboard Instan (27 SFX • Tekan F1–F9 di keyboard)</h3>
+              <h3><span class="h-left" data-icon="volume">Soundboard Instan (27 SFX • Tekan F1–F9)</span></h3>
               <div class="grid-3" id="sfxGrid"></div>
             </div>
           </div>
@@ -235,6 +280,7 @@
     </div>
   </div>
 
+  <script src="/static/icons.js"></script>
   <script src="/static/overlay_engine.js"></script>
   <script src="/static/cockpit.js"></script>
 </body>
