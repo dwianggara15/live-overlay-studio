@@ -5,6 +5,7 @@ __pycache__/
 .env
 data/tts_cache/*.mp3
 data/studio_state.json
+data/studio_server.log
 data/stickers/stk_*
 .DS_Store
 Thumbs.db
