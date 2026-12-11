@@ -25,13 +25,22 @@ def run_tests() -> None:
     assert r_overlay.status_code == 200
 
     r_chibi = client.get("/chibi")
-    assert r_chibi.status_code == 200 and "/static/chibi/idle.webp" in r_chibi.text
+    assert r_chibi.status_code == 200 and "/static/chibi" in r_chibi.text
+
+    r_suzie = client.get("/chibi/suzie")
+    assert r_suzie.status_code == 200 and "/static/chibi_suzie" in r_suzie.text
 
     r_mic = client.get("/api/mic/level")
-    assert r_mic.status_code == 200 and "level" in r_mic.json()
+    assert r_mic.status_code == 200 and "level" in r_mic.json() and "suzie_level" in r_mic.json()
+
+    r_src = client.get("/api/chibi/sources")
+    assert r_src.status_code == 200 and "devices" in r_src.json() and "apps" in r_src.json()
 
     r_react = client.post("/api/chibi/react/shock")
     assert r_react.status_code == 200
+
+    r_react_sz = client.post("/api/chibi/react/talk?char=suzie")
+    assert r_react_sz.status_code == 200
 
     # 2. Catalog counts match full TriVisual/LiveThree feature parity
     cat = client.get("/api/catalog").json()

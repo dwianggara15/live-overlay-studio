@@ -292,6 +292,29 @@ function syncUI() {
     b.classList.toggle("active", b.dataset.cmode === (ch.mode || "auto"));
   });
 
+  // Suzie controls sync
+  const sz = st.chibi_suzie || {};
+  const selSz = document.getElementById("selSuzieSource");
+  if (selSz && sz.source) {
+    if (![...selSz.options].some((o) => o.value === sz.source)) {
+      const opt = document.createElement("option");
+      opt.value = sz.source;
+      opt.textContent = sz.source;
+      selSz.appendChild(opt);
+    }
+    selSz.value = sz.source;
+  }
+  if (document.getElementById("inSuzieThresh")) {
+    document.getElementById("inSuzieThresh").value = sz.threshold ?? 0.035;
+    document.getElementById("lblSuzieTh").textContent = Number(sz.threshold ?? 0.035).toFixed(3);
+    document.getElementById("suzieMeterTh").style.left = `${Math.min(100, ((sz.threshold ?? 0.035) / 0.25) * 100)}%`;
+    document.getElementById("inSuzieScale").value = sz.scale ?? 1.0;
+    document.getElementById("lblSuzieScale").textContent = `${Number(sz.scale ?? 1.0).toFixed(2)}x`;
+    document.querySelectorAll("#suzieModesGrid button[data-smode]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.smode === (sz.mode || "auto"));
+    });
+  }
+
   const tGrid = document.getElementById("togglesGrid");
   tGrid.innerHTML = "";
   Object.entries(TOGGLE_LABELS).forEach(([k, label]) => {
@@ -307,16 +330,44 @@ function syncUI() {
 }
 
 function updateCockpitChibi(m) {
-  const img = document.getElementById("cockpitChibiImg");
-  const fill = document.getElementById("chibiMeterFill");
+  const isSuzie = (m.char || "daegun") === "suzie";
+  const img = document.getElementById(isSuzie ? "cockpitSuzieImg" : "cockpitChibiImg");
+  const fill = document.getElementById(isSuzie ? "suzieMeterFill" : "chibiMeterFill");
   if (!img || !fill) return;
   fill.style.width = `${Math.min(100, (Number(m.level || 0) / 0.25) * 100)}%`;
   let key = "idle";
+  const isTalk = Boolean(m.talking) || m.mode === "talk";
   if (m.mode === "angry" || m.mode === "shock" || m.mode === "afk" || m.mode === "deafen") key = m.mode;
-  else key = m.talking ? "talk" : "idle";
-  const src = `/static/chibi/${key}.webp`;
+  else key = isTalk ? "talk" : "idle";
+  const folder = isSuzie ? "/static/chibi_suzie" : "/static/chibi";
+  const src = `${folder}/${key}.webp`;
   if (!img.src.endsWith(src)) img.src = src;
-  img.classList.toggle("talk", Boolean(m.talking));
+  img.classList.toggle("talk", isTalk);
+}
+
+async function refreshSuzieSources() {
+  try {
+    const data = await apiJson("/api/chibi/sources");
+    const sel = document.getElementById("selSuzieSource");
+    if (!sel) return;
+    const current = STUDIO_STATE?.chibi_suzie?.source || sel.value || "discord";
+    const baseOpts = [
+      { value: "discord", label: `Discord Voice Call (${data.apps?.some((a) => a.toLowerCase().includes("discord")) ? "Discord Terdeteksi ✓" : "Discord.exe"})` },
+      { value: "whatsapp", label: `WhatsApp Call (${data.apps?.some((a) => a.toLowerCase().includes("whatsapp")) ? "WhatsApp Terdeteksi ✓" : "WhatsApp.exe"})` },
+    ];
+    (data.devices || []).forEach((d) => {
+      baseOpts.push({ value: `device:${d.id}`, label: `Mic Lokal: ${d.name}` });
+    });
+    baseOpts.push({ value: "manual", label: "Manual / Mode Tes" });
+    sel.innerHTML = "";
+    baseOpts.forEach((o) => {
+      const opt = document.createElement("option");
+      opt.value = o.value;
+      opt.textContent = o.label;
+      sel.appendChild(opt);
+    });
+    sel.value = current;
+  } catch (_) {}
 }
 
 function bindInputs() {
@@ -347,6 +398,18 @@ function bindInputs() {
   document.querySelectorAll("#chibiModesGrid button").forEach((b) => {
     b.onclick = () => patchState({ chibi: { mode: b.dataset.cmode } });
   });
+
+  if (document.getElementById("selSuzieSource")) {
+    document.getElementById("selSuzieSource").onchange = (e) => patchState({ chibi_suzie: { source: e.target.value } });
+    document.getElementById("inSuzieThresh").oninput = (e) => patchState({ chibi_suzie: { threshold: Number(e.target.value) } });
+    document.getElementById("inSuzieScale").oninput = (e) => patchState({ chibi_suzie: { scale: Number(e.target.value) } });
+    document.querySelectorAll("#suzieModesGrid button[data-smode]").forEach((b) => {
+      b.onclick = () => patchState({ chibi_suzie: { mode: b.dataset.smode } });
+    });
+    document.getElementById("btnTestSuzieTalk").onclick = () =>
+      apiJson("/api/chibi/react/talk?char=suzie&duration=2.5", { method: "POST" });
+    setTimeout(refreshSuzieSources, 900);
+  }
 
   document.getElementById("inManualSub").addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendManualSub();

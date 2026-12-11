@@ -185,6 +185,13 @@ def default_studio_state() -> dict[str, Any]:
             "threshold": 0.045,
             "scale": 1.0,
         },
+        "chibi_suzie": {
+            "enabled": True,
+            "source": "discord",
+            "mode": "auto",
+            "threshold": 0.035,
+            "scale": 1.0,
+        },
         "toggles": {
             "gift_popup": True,
             "tts_comment": True,

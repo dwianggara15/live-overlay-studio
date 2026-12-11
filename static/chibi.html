@@ -18,6 +18,7 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
+      gap: 14px;
       padding-bottom: 10px;
     }
     .avatar-wrap {
@@ -27,6 +28,11 @@
       transform-origin: center bottom;
       transition: transform 85ms cubic-bezier(0.2, 1.25, 0.35, 1), filter 180ms ease;
       will-change: transform;
+      flex-shrink: 0;
+    }
+    .stage.duo .avatar-wrap {
+      width: min(46vw, 88vh, 430px);
+      height: min(46vw, 88vh, 430px);
     }
     .avatar-wrap.talking {
       transform: translateY(-13px) scale(calc(var(--sc, 1) * 1.035), calc(var(--sc, 1) * 0.985));
@@ -76,49 +82,65 @@
   </style>
 </head>
 <body>
-  <div class="stage">
-    <div class="avatar-wrap idle-breathe" id="avatarWrap">
-      <img id="img-idle" class="active" src="/static/chibi/idle.webp" alt="" />
-      <img id="img-talk" src="/static/chibi/talk.webp" alt="" />
-      <img id="img-angry" src="/static/chibi/angry.webp" alt="" />
-      <img id="img-shock" src="/static/chibi/shock.webp" alt="" />
-      <img id="img-afk" src="/static/chibi/afk.webp" alt="" />
-      <img id="img-deafen" src="/static/chibi/deafen.webp" alt="" />
-    </div>
-  </div>
+  <div class="stage" id="chibiStage"></div>
   <script>
     (function () {
-      const wrap = document.getElementById("avatarWrap");
-      const imgs = {
-        idle: document.getElementById("img-idle"),
-        talk: document.getElementById("img-talk"),
-        angry: document.getElementById("img-angry"),
-        shock: document.getElementById("img-shock"),
-        afk: document.getElementById("img-afk"),
-        deafen: document.getElementById("img-deafen"),
-      };
-      function show(k) {
-        for (const key in imgs) imgs[key].classList.toggle("active", key === k);
-      }
-      function applyState(mode, talking, sc) {
+      const qs = new URLSearchParams(location.search);
+      let charParam = (qs.get("char") || "").toLowerCase();
+      if (!charParam && location.pathname.includes("suzie")) charParam = "suzie";
+      if (!charParam) charParam = "daegun";
+
+      const stage = document.getElementById("chibiStage");
+      const chars = charParam === "duo" ? ["daegun", "suzie"] : [charParam === "suzie" ? "suzie" : "daegun"];
+      if (chars.length > 1) stage.classList.add("duo");
+
+      const SPRITES = ["idle", "talk", "angry", "shock", "afk", "deafen"];
+      const widgets = {};
+
+      chars.forEach((ch) => {
+        const folder = ch === "suzie" ? "/static/chibi_suzie" : "/static/chibi";
+        const wrap = document.createElement("div");
+        wrap.className = "avatar-wrap idle-breathe";
+        const imgs = {};
+        SPRITES.forEach((sp) => {
+          const im = document.createElement("img");
+          im.src = `${folder}/${sp}.webp`;
+          im.alt = "";
+          if (sp === "idle") im.classList.add("active");
+          wrap.appendChild(im);
+          imgs[sp] = im;
+        });
+        stage.appendChild(wrap);
+        widgets[ch] = { wrap, imgs };
+      });
+
+      function applyState(ch, mode, talking, sc) {
+        const w = widgets[ch];
+        if (!w) return;
+        const { wrap, imgs } = w;
         wrap.style.setProperty("--sc", String(sc || 1));
         wrap.classList.remove("talking", "idle-breathe", "afk-sleep", "angry-shake", "shock-pop");
+
+        let activeKey = "idle";
+        const isTalking = Boolean(talking) || mode === "talk";
         if (mode === "angry") {
-          show("angry");
-          if (talking) wrap.classList.add("angry-shake");
+          activeKey = "angry";
+          if (isTalking) wrap.classList.add("angry-shake");
         } else if (mode === "shock") {
-          show("shock");
+          activeKey = "shock";
           wrap.classList.add("shock-pop");
         } else if (mode === "afk") {
-          show("afk");
+          activeKey = "afk";
           wrap.classList.add("afk-sleep");
         } else if (mode === "deafen") {
-          show("deafen");
+          activeKey = "deafen";
         } else {
-          show(talking ? "talk" : "idle");
-          wrap.classList.add(talking ? "talking" : "idle-breathe");
+          activeKey = isTalking ? "talk" : "idle";
+          wrap.classList.add(isTalking ? "talking" : "idle-breathe");
         }
+        for (const k in imgs) imgs[k].classList.toggle("active", k === activeKey);
       }
+
       function connect() {
         const proto = location.protocol === "https:" ? "wss:" : "ws:";
         const ws = new WebSocket(`${proto}//${location.host}/ws`);
@@ -127,7 +149,10 @@
         ws.onmessage = (e) => {
           try {
             const m = JSON.parse(e.data);
-            if (m.type === "chibi_state") applyState(m.mode, m.talking, m.scale);
+            if (m.type === "chibi_state") {
+              const target = (m.char || "daegun").toLowerCase();
+              applyState(target, m.mode, m.talking, m.scale);
+            }
           } catch (_) {}
         };
         ws.onclose = () => { clearInterval(ping); setTimeout(connect, 1500); };

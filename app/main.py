@@ -140,20 +140,38 @@ async def overlay_page() -> FileResponse:
 
 
 @fast_app.get("/chibi", response_class=HTMLResponse)
+@fast_app.get("/chibi/suzie", response_class=HTMLResponse)
 async def chibi_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "chibi.html")
 
 
 @fast_app.get("/api/mic/level")
 async def get_mic_level() -> dict[str, Any]:
-    return {"level": mic_meter.last_level, "talking": mic_meter.talking}
+    return {
+        "level": mic_meter.last_level,
+        "talking": mic_meter.talking,
+        "suzie_level": mic_meter.suzie_level,
+        "suzie_talking": mic_meter.suzie_talking,
+    }
+
+
+@fast_app.get("/api/chibi/sources")
+async def get_chibi_sources() -> dict[str, Any]:
+    return {
+        "devices": mic_meter.discovered_devices,
+        "apps": mic_meter.discovered_apps,
+    }
 
 
 @fast_app.post("/api/chibi/react/{reaction}")
-async def react_chibi(reaction: str, duration: float = 2.5) -> dict[str, Any]:
+async def react_chibi(reaction: str, duration: float = 2.5, char: str = "daegun") -> dict[str, Any]:
     if reaction not in ("auto", "idle", "talk", "angry", "shock", "afk", "deafen"):
         raise HTTPException(status_code=400, detail="Unknown Chibi reaction")
-    mic_meter.trigger_reaction(reaction, duration)
+    if char == "both":
+        mic_meter.trigger_reaction(reaction, duration, char="daegun")
+        mic_meter.trigger_reaction(reaction, duration, char="suzie")
+    else:
+        mic_meter.trigger_reaction(reaction, duration, char=char)
     return {"ok": True}
 
 
@@ -379,6 +397,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
                 data = json.loads(msg)
                 if data.get("type") == "ping":
                     await ws.send_text(json.dumps({"type": "pong"}))
+                elif data.get("type") == "partner_mic":
+                    mic_meter.push_remote_level(float(data.get("level", 0.0)))
             except Exception:
                 pass
     except WebSocketDisconnect:
