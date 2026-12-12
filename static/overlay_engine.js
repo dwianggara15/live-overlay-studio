@@ -475,6 +475,7 @@
             ${avatar(ev.user, ev.avatar, 34)}
             <div class="chat-body">
               <div class="chat-head">
+                ${ev.platform === "youtube" ? `<span class="chat-tag" style="background:rgba(239,68,68,.22);color:#fca5a5;border:1px solid rgba(239,68,68,.4)">YT</span>` : ""}
                 <span class="chat-user">${esc(ev.user)}</span>
                 ${
                   ev.tts_url
@@ -614,7 +615,7 @@
           clearSabotage();
           break;
         case "sfx":
-          playSound(msg.url, 0.88);
+          if (!msg.local_played) playSound(msg.url, 0.88);
           break;
         case "stickers_updated":
           fetch("/api/catalog")

@@ -64,10 +64,17 @@ class StudioEngine:
                 for k, v in saved.items():
                     if k in ("connected", "viewer_count"):
                         continue
+                    if k == "hotkey_sfx" and isinstance(v, dict) and "Numpad1" not in v:
+                        # Auto-migrate legacy F1-F9 bindings to Lenovo LOQ Numpad + End defaults
+                        continue
                     if isinstance(v, dict) and isinstance(base.get(k), dict):
                         base[k].update(v)
                     else:
                         base[k] = v
+                if isinstance(base.get("youtube"), dict):
+                    base["youtube"]["connected"] = False
+                    base["youtube"]["video_id"] = ""
+                    base["youtube"]["error"] = ""
             except Exception:
                 pass
         return base
@@ -118,7 +125,7 @@ class StudioEngine:
 
     async def update_state(self, patch: dict[str, Any]) -> dict[str, Any]:
         for k, v in patch.items():
-            if k in ("toggles", "tts", "running_text", "subtitle", "games", "hotkey_sfx", "chibi"):
+            if k in ("toggles", "tts", "running_text", "subtitle", "games", "hotkey_sfx", "chibi", "chibi_suzie", "youtube"):
                 if isinstance(v, dict) and isinstance(self.state.get(k), dict):
                     if k == "games":
                         for gk, gv in v.items():

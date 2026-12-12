@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LiveStage Studio v2 — TikTok Live & Chibi Cockpit</title>
+  <title>LiveStage Studio v2.1 — TikTok &amp; YouTube Live + Chibi</title>
   <link rel="stylesheet" href="/static/overlay.css" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
@@ -13,7 +13,7 @@
       <div class="brand">
         <span class="brand-mark" data-icon="radio" data-size="16"></span>
         <span>LiveStage Studio</span>
-        <span class="pill cyan">v2.0 • AUTO TIKTOK + CHIBI</span>
+        <span class="pill cyan">v2.1 • TIKTOK + YOUTUBE + CHIBI</span>
       </div>
       <div class="top-actions">
         <span id="statusBadge" class="pill">● STANDBY AUTO</span>
@@ -60,6 +60,7 @@
         <div class="sim-grid">
           <button class="btn" onclick="simGift('Rose',1,1)">🌹 Rose x1</button>
           <button class="btn gold" onclick="simGift('Galaxy',1,50)">👑 Sultan (50)</button>
+          <button class="btn" onclick="simSuperChat()" style="border-color:rgba(239,68,68,.45)">▶ Super Chat YT</button>
           <button class="btn" onclick="simComment()" data-icon="mic">Komen AI</button>
           <button class="btn" onclick="simFollow()" data-icon="userplus">Follow</button>
           <button class="btn" onclick="simLike()" data-icon="heart">Tap +50</button>
@@ -106,6 +107,18 @@
                   <span style="flex:1;overflow:hidden;text-overflow:ellipsis">http://localhost:3500/chibi?char=duo</span>
                   <button class="btn" onclick="copyText('http://localhost:3500/chibi?char=duo', this)">Salin</button>
                 </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3><span class="h-left" data-icon="radio">Koneksi YouTube Live Otomatis (Chat, Super Chat &amp; Member)</span><label style="font-size:11px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkYtAuto" /> Auto-Connect saat YT LIVE</label></h3>
+              <div class="row">
+                <input type="text" id="inYtTarget" placeholder="@gijeenn atau link YouTube Live (watch?v=...)" style="flex:1" />
+                <button id="btnYtConnect" class="btn primary">Hubungkan YT</button>
+                <button id="btnYtDisconnect" class="btn danger">Putuskan</button>
+              </div>
+              <div id="ytStatusNote" style="font-size:11px;color:var(--muted);margin-top:6px">
+                Status YouTube: Standby (bisa langsung live di YouTube sambil TikTok menunggu suspend selesai).
               </div>
             </div>
 
@@ -326,7 +339,21 @@
           <!-- TAB 7: SOUNDBOARD -->
           <div class="tab-pane" id="tab-sfx">
             <div class="card">
-              <h3><span class="h-left" data-icon="volume">Soundboard Instan (27 SFX • Tekan F1–F9)</span></h3>
+              <h3>
+                <span class="h-left" data-icon="volume">Soundboard Global Numpad &amp; End (Jalan Saat Fullscreen Game!)</span>
+                <button id="btnStopSfx" class="btn danger" type="button">Stop Suara</button>
+              </h3>
+              <div class="row" style="margin-bottom:10px;justify-content:space-between">
+                <label style="font-size:12px;display:flex;align-items:center;gap:8px;cursor:pointer">
+                  <input type="checkbox" id="chkSfxLocal" />
+                  <span>Putar langsung di Laptop / Headset + OBS Desktop Audio (aktif terus meski browser diminimize)</span>
+                </label>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:8px">
+                Shortcut Numpad kanan Lenovo LOQ 15APH8 (<b>NumLock ON: 1–9 &amp; 0</b> • <b>Tombol End</b> tetap jalan meski NumLock mati):
+              </div>
+              <div class="grid-2" id="numpadBindGrid" style="margin-bottom:14px"></div>
+              <h3 style="margin-top:6px"><span class="h-left" data-icon="zap">Semua 27 Tombol SFX Cepat</span></h3>
               <div class="grid-3" id="sfxGrid"></div>
             </div>
           </div>

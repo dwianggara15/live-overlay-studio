@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
@@ -25,9 +26,11 @@ from app.config import (
     TTS_CACHE_DIR,
     default_studio_state,
 )
+from app.hotkeys import GlobalHotkeyService, LocalSfxPlayer
 from app.mic_meter import MicMeterService
 from app.tiktok_bridge import StudioEngine
 from app.tts import VOICES
+from app.youtube_bridge import YouTubeLiveBridge
 
 
 class WSManager:
@@ -57,15 +60,48 @@ ws_manager = WSManager()
 engine = StudioEngine(broadcaster=ws_manager.broadcast)
 mic_meter = MicMeterService(get_state=lambda: engine.state, broadcaster=ws_manager.broadcast)
 engine.on_reaction = mic_meter.trigger_reaction
+youtube_bridge = YouTubeLiveBridge(engine=engine, broadcaster=ws_manager.broadcast)
+sfx_player = LocalSfxPlayer()
+
+
+async def _trigger_sfx_by_name(sfx_name: str) -> bool:
+    clean = Path(sfx_name).stem
+    target = SFX_DIR / f"{clean}.mp3"
+    if not target.exists():
+        return False
+    local_monitor = bool(engine.state.get("sfx_local_monitor", True))
+    if local_monitor:
+        sfx_player.play(target)
+    await ws_manager.broadcast({
+        "type": "sfx",
+        "name": clean,
+        "url": f"/api/sfx/file/{clean}.mp3",
+        "local_played": local_monitor,
+    })
+    return True
+
+
+hotkey_service = GlobalHotkeyService(
+    get_hotkeys=lambda: engine.state.get("hotkey_sfx", {}),
+    on_trigger=_trigger_sfx_by_name,
+)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    loop = asyncio.get_running_loop()
+    sfx_player.start()
+    hotkey_service.start(loop)
     await mic_meter.start()
     await engine.start_auto_connect()
+    await youtube_bridge.start_auto_connect()
     try:
         yield
     finally:
+        hotkey_service.stop()
+        sfx_player.stop()
+        await youtube_bridge.stop_auto_connect()
+        await youtube_bridge.disconnect(silent=True)
         await engine.stop_auto_connect()
         await mic_meter.stop()
         await engine.disconnect_tiktok(silent=True)
@@ -80,6 +116,10 @@ fast_app = FastAPI(
 
 class ConnectReq(BaseModel):
     username: str
+
+
+class YouTubeConnectReq(BaseModel):
+    target: str
 
 
 class SimGiftReq(BaseModel):
@@ -118,13 +158,16 @@ class WebhookEventReq(BaseModel):
 
 @fast_app.get("/api/health")
 async def health() -> dict[str, Any]:
+    yt = engine.state.get("youtube", {})
     return {
         "ok": True,
         "app": "LiveStage Studio",
-        "version": "1.1.0",
+        "version": "2.1.0",
         "ws_clients": len(ws_manager.clients),
         "tiktok_connected": engine.state.get("connected", False),
         "username": engine.state.get("username", "@gijeenn"),
+        "youtube_connected": bool(yt.get("connected", False)),
+        "youtube_target": yt.get("target", "@gijeenn"),
     }
 
 
@@ -233,6 +276,35 @@ async def tiktok_disconnect() -> dict[str, Any]:
     return {"ok": True, "connected": False}
 
 
+@fast_app.post("/api/youtube/connect")
+async def youtube_connect(req: YouTubeConnectReq) -> dict[str, Any]:
+    try:
+        return await youtube_bridge.connect(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@fast_app.post("/api/youtube/disconnect")
+async def youtube_disconnect() -> dict[str, Any]:
+    await youtube_bridge.disconnect()
+    return {"ok": True, "connected": False}
+
+
+@fast_app.post("/api/simulate/superchat")
+async def sim_superchat(user: str = "SultanYT", amount: str = "Rp 20.000", note: str = "Gacor mainnya Bang!") -> dict[str, Any]:
+    from app.youtube_bridge import _parse_money_to_coins
+    coins = _parse_money_to_coins(amount)
+    await engine.handle_gift(
+        user=user,
+        user_id=user.lower().replace(" ", "_"),
+        gift_name=f"Super Chat {amount}",
+        count=1,
+        coins_each=coins,
+        note=note,
+    )
+    return {"ok": True, "coins": coins}
+
+
 @fast_app.post("/api/simulate/gift")
 async def sim_gift(req: SimGiftReq) -> dict[str, Any]:
     await engine.handle_gift(
@@ -328,12 +400,17 @@ async def trigger_fx(req: FxTriggerReq) -> dict[str, Any]:
 
 @fast_app.post("/api/sfx/play/{sfx_name}")
 async def play_sfx(sfx_name: str) -> dict[str, Any]:
-    clean = Path(sfx_name).stem
-    target = SFX_DIR / f"{clean}.mp3"
-    if not target.exists():
+    ok = await _trigger_sfx_by_name(sfx_name)
+    if not ok:
         raise HTTPException(status_code=404, detail="SFX not found")
-    await ws_manager.broadcast({"type": "sfx", "name": clean, "url": f"/api/sfx/file/{clean}.mp3"})
+    clean = Path(sfx_name).stem
     return {"ok": True, "url": f"/api/sfx/file/{clean}.mp3"}
+
+
+@fast_app.post("/api/sfx/stop")
+async def stop_sfx() -> dict[str, Any]:
+    sfx_player.stop_all()
+    return {"ok": True}
 
 
 @fast_app.get("/api/sfx/file/{filename}")

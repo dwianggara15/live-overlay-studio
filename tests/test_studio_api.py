@@ -13,7 +13,10 @@ def run_tests() -> None:
 
     # 1. Health & HTML pages
     r = client.get("/api/health")
-    assert r.status_code == 200 and r.json()["ok"] is True
+    assert r.status_code == 200 and r.json()["ok"] is True and "youtube_connected" in r.json()
+
+    st_r = client.get("/api/state")
+    assert st_r.status_code == 200 and "Numpad1" in st_r.json().get("hotkey_sfx", {}) and "End" in st_r.json().get("hotkey_sfx", {})
 
     r_home = client.get("/")
     assert r_home.status_code == 200 and "LiveStage Studio" in r_home.text
@@ -79,6 +82,14 @@ def run_tests() -> None:
         sfx_r = client.post("/api/sfx/play/vine-boom")
         assert sfx_r.status_code == 200
         assert ws.receive_json()["type"] == "sfx"
+
+        stop_r = client.post("/api/sfx/stop")
+        assert stop_r.status_code == 200
+
+        sc_r = client.post("/api/simulate/superchat?user=SultanYT&amount=Rp%2020.000&note=Test%20YT")
+        assert sc_r.status_code == 200 and sc_r.json()["coins"] == 100
+        ev_sc = ws.receive_json()
+        assert ev_sc["type"] == "gift" and "Super Chat" in ev_sc["gift_name"]
 
     # 5. Reset state cleanly after test
     client.post("/api/state/reset_games")

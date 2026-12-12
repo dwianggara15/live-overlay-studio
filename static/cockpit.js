@@ -59,6 +59,8 @@ window.simCustomComment = (text) =>
   });
 
 window.simFollow = () => apiJson("/api/simulate/follow?user=FabarNewbie", { method: "POST" });
+window.simSuperChat = () =>
+  apiJson("/api/simulate/superchat?user=SultanYT&amount=Rp%2020.000&note=Gacor%20mainnya%20Bang!", { method: "POST" });
 window.simLike = () => apiJson("/api/simulate/like?user=TapMaster&count=50", { method: "POST" });
 window.resetGames = () => apiJson("/api/state/reset_games", { method: "POST" });
 window.triggerFx = (fx_id) => apiJson("/api/fx/trigger", { method: "POST", body: JSON.stringify({ fx_id }) });
@@ -232,7 +234,9 @@ function renderCatalogGrids() {
   const sfxGrid = document.getElementById("sfxGrid");
   sfxGrid.innerHTML = "";
   const hotkeyRev = {};
-  Object.entries(st.hotkey_sfx || {}).forEach(([hk, sName]) => (hotkeyRev[sName] = hk));
+  Object.entries(st.hotkey_sfx || {}).forEach(([hk, sName]) => {
+    if (!hotkeyRev[sName]) hotkeyRev[sName] = hk.replace("Numpad", "Num ");
+  });
   cat.sfx_list.forEach((name) => {
     const b = document.createElement("button");
     b.className = "sfx-pad";
@@ -241,6 +245,44 @@ function renderCatalogGrids() {
     b.onclick = () => apiJson(`/api/sfx/play/${encodeURIComponent(name)}`, { method: "POST" });
     sfxGrid.appendChild(b);
   });
+
+  const numGrid = document.getElementById("numpadBindGrid");
+  if (numGrid) {
+    const KEYS = [
+      ["Numpad1", "Num 1"], ["Numpad2", "Num 2"], ["Numpad3", "Num 3"],
+      ["Numpad4", "Num 4"], ["Numpad5", "Num 5"], ["Numpad6", "Num 6"],
+      ["Numpad7", "Num 7"], ["Numpad8", "Num 8"], ["Numpad9", "Num 9"],
+      ["Numpad0", "Num 0"], ["End", "End"],
+    ];
+    numGrid.innerHTML = "";
+    KEYS.forEach(([keyId, keyLabel]) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.style.gap = "6px";
+      const tag = document.createElement("span");
+      tag.className = "pill cyan";
+      tag.style.minWidth = "56px";
+      tag.style.justifyContent = "center";
+      tag.textContent = keyLabel;
+      const sel = document.createElement("select");
+      sel.style.flex = "1";
+      const emptyOpt = document.createElement("option");
+      emptyOpt.value = "";
+      emptyOpt.textContent = "— Nonaktif —";
+      sel.appendChild(emptyOpt);
+      cat.sfx_list.forEach((s) => {
+        const o = document.createElement("option");
+        o.value = s;
+        o.textContent = s;
+        sel.appendChild(o);
+      });
+      sel.value = (st.hotkey_sfx || {})[keyId] || "";
+      sel.onchange = () => patchState({ hotkey_sfx: { [keyId]: sel.value } });
+      row.appendChild(tag);
+      row.appendChild(sel);
+      numGrid.appendChild(row);
+    });
+  }
 
   const selV = document.getElementById("selTtsVoice");
   if (!selV.options.length) {
@@ -261,9 +303,13 @@ function syncUI() {
   document.getElementById("btnLiteMode").textContent = `Mode Ringan: ${st.lite_mode ? "ON" : "OFF"}`;
   document.getElementById("btnLiteMode").classList.toggle("active", Boolean(st.lite_mode));
 
+  const yt = st.youtube || {};
   const badge = document.getElementById("statusBadge");
-  badge.textContent = st.connected ? `● LIVE ${st.username}` : (st.auto_connect ? "● AUTO-READY" : "● STANDBY");
-  badge.classList.toggle("live", Boolean(st.connected));
+  const liveParts = [];
+  if (st.connected) liveParts.push(`TT ${st.username}`);
+  if (yt.connected) liveParts.push(`YT LIVE`);
+  badge.textContent = liveParts.length ? `● ${liveParts.join(" + ")}` : (st.auto_connect || yt.auto_connect ? "● AUTO-READY" : "● STANDBY");
+  badge.classList.toggle("live", Boolean(st.connected || yt.connected));
   document.getElementById("statCounts").innerHTML = `${window.LSIcons.svg("eye", 13)} ${st.viewer_count || 0} · ${window.LSIcons.svg("heart", 13)} ${Number(st.tap_likes || 0).toLocaleString("id-ID")}`;
 
   const box = document.getElementById("previewCanvasBox");
@@ -272,6 +318,24 @@ function syncUI() {
 
   document.getElementById("chkAutoConnect").checked = st.auto_connect !== false;
   document.getElementById("inUsername").value = st.username || "@gijeenn";
+  if (document.getElementById("inYtTarget")) {
+    document.getElementById("inYtTarget").value = yt.target || "@gijeenn";
+    document.getElementById("chkYtAuto").checked = Boolean(yt.auto_connect);
+    const ytNote = document.getElementById("ytStatusNote");
+    if (yt.connected) {
+      ytNote.textContent = `● Terhubung ke YouTube Live (${yt.video_id || ""}) ${yt.title ? "— " + yt.title : ""}`;
+      ytNote.style.color = "var(--emerald)";
+    } else if (yt.error) {
+      ytNote.textContent = `Status YouTube: ${yt.error}`;
+      ytNote.style.color = "var(--pink)";
+    } else {
+      ytNote.textContent = "Status YouTube: Standby (siap dipakai untuk YouTube Live saat TikTok sedang suspend).";
+      ytNote.style.color = "var(--muted)";
+    }
+  }
+  if (document.getElementById("chkSfxLocal")) {
+    document.getElementById("chkSfxLocal").checked = st.sfx_local_monitor !== false;
+  }
   document.getElementById("inMinLen").value = st.tts?.min_len ?? 3;
   document.getElementById("inKingMin").value = st.games?.king?.min_coup_coins ?? 50;
   document.getElementById("inTugA").value = st.games?.tug?.name_a || "TIM SURVIVOR";
@@ -381,6 +445,26 @@ function bindInputs() {
     apiJson("/api/tiktok/connect", { method: "POST", body: JSON.stringify({ username: document.getElementById("inUsername").value }) });
   document.getElementById("btnDisconnect").onclick = () => apiJson("/api/tiktok/disconnect", { method: "POST" });
 
+  if (document.getElementById("btnYtConnect")) {
+    document.getElementById("chkYtAuto").onchange = (e) => patchState({ youtube: { auto_connect: e.target.checked } });
+    document.getElementById("btnYtConnect").onclick = async () => {
+      try {
+        await apiJson("/api/youtube/connect", { method: "POST", body: JSON.stringify({ target: document.getElementById("inYtTarget").value }) });
+      } catch (err) {
+        const ytNote = document.getElementById("ytStatusNote");
+        if (ytNote) {
+          ytNote.textContent = `Gagal konek YT: ${err.message}`;
+          ytNote.style.color = "var(--pink)";
+        }
+      }
+    };
+    document.getElementById("btnYtDisconnect").onclick = () => apiJson("/api/youtube/disconnect", { method: "POST" });
+  }
+  if (document.getElementById("chkSfxLocal")) {
+    document.getElementById("chkSfxLocal").onchange = (e) => patchState({ sfx_local_monitor: e.target.checked });
+    document.getElementById("btnStopSfx").onclick = () => apiJson("/api/sfx/stop", { method: "POST" });
+  }
+
   document.getElementById("selTtsVoice").onchange = (e) => patchState({ tts: { voice: e.target.value } });
   document.getElementById("inMinLen").onchange = (e) => patchState({ tts: { min_len: Number(e.target.value) } });
   document.getElementById("inKingMin").onchange = (e) => patchState({ games: { king: { min_coup_coins: Number(e.target.value) } } });
@@ -437,13 +521,7 @@ function bindInputs() {
     patchState({ [k]: { [SELECTED_WIDGET]: { locked: !cur.locked } } }).then(() => loadTransformControls(SELECTED_WIDGET));
   };
 
-  window.addEventListener("keydown", (e) => {
-    const sfxName = (STUDIO_STATE?.hotkey_sfx || {})[e.key];
-    if (sfxName) {
-      e.preventDefault();
-      apiJson(`/api/sfx/play/${encodeURIComponent(sfxName)}`, { method: "POST" });
-    }
-  });
+  // Global Numpad & End hotkeys are handled natively in Windows by backend GlobalHotkeyService (avoids double-trigger)
 
   const btnMic = document.getElementById("btnMicSub");
   btnMic.onclick = () => {
@@ -486,6 +564,9 @@ function connectWS() {
       } else {
         if (msg.type === "tiktok_status") {
           STUDIO_STATE.connected = msg.connected;
+          syncUI();
+        } else if (msg.type === "youtube_status") {
+          STUDIO_STATE.youtube = { ...(STUDIO_STATE.youtube || {}), ...msg };
           syncUI();
         } else if (msg.type === "viewer_count") {
           STUDIO_STATE.viewer_count = msg.viewer_count;
