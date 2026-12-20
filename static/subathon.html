@@ -124,11 +124,11 @@
       </div>
       <div class="timer" id="timerTxt">03:00:00</div>
       <div class="goal-head">
-        <span class="goal-label" id="goalLabel">GRINDING PAYLATER</span>
+        <span class="goal-label" id="goalLabel">TARGET SUBATHON</span>
         <span class="goal-amt" id="goalAmt">Rp 0 / Rp 1.500.000</span>
       </div>
       <div class="bar-bg"><div class="bar-fill" id="goalBar"></div></div>
-      <div class="hint" id="hintTxt">1 Koin = +5d • Donate SociaBuzz = +Waktu &amp; Target!</div>
+      <div class="hint" id="hintTxt">1 Koin = +5d • Support bantu nyalain timer!</div>
     </div>
   </div>
   <script>
@@ -169,7 +169,7 @@
         card.classList.toggle("running", Boolean(sub.running));
         document.getElementById("statusTxt").textContent = sub.running ? "SUBATHON LIVE" : "SUBATHON PAUSED";
         document.getElementById("timerTxt").textContent = fmtClock(liveSeconds());
-        document.getElementById("goalLabel").textContent = sub.goal_label || "GRINDING PAYLATER";
+        document.getElementById("goalLabel").textContent = sub.goal_label || "TARGET SUBATHON";
         const cur = Number(sub.current_rp || 0);
         const tgt = Math.max(1, Number(sub.target_rp || 1500000));
         document.getElementById("goalAmt").textContent = `${fmtIDR(cur)} / ${fmtIDR(tgt)}`;

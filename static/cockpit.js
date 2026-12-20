@@ -411,7 +411,7 @@ function syncSubathonUI() {
   const s = Math.floor(rem);
   const clk = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
   document.getElementById("cockpitSubClock").textContent = clk;
-  document.getElementById("inSubLabel").value = sb.goal_label || "GRINDING PAYLATER";
+  document.getElementById("inSubLabel").value = sb.goal_label || "TARGET SUBATHON";
   document.getElementById("inSubSecPerCoin").value = sb.sec_per_coin ?? 5;
   document.getElementById("inSubCurRp").value = sb.current_rp ?? 0;
   document.getElementById("inSubTgtRp").value = sb.target_rp ?? 1500000;
