@@ -72,6 +72,7 @@
       <section class="panel">
         <div class="tabs">
           <button class="tab-btn active" data-tab="pilot" data-icon="plug">Pilot &amp; Auto</button>
+          <button class="tab-btn" data-tab="subathon" data-icon="timer">Subathon &amp; TTLS</button>
           <button class="tab-btn" data-tab="chibi" data-icon="sparkles">Chibi PNGTuber</button>
           <button class="tab-btn" data-tab="cuan" data-icon="crown">5 Interaksi Cuan</button>
           <button class="tab-btn" data-tab="subtitle" data-icon="captions">Subtitle Kinetik</button>
@@ -140,6 +141,72 @@
             <div class="card">
               <h3><span class="h-left" data-icon="gift">14 Tema Kartu Pop-up Gift</span></h3>
               <div class="chip-grid" id="giftThemesGrid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 1B: SUBATHON 3 JAM & TIKTOK STUDIO ROBLOX -->
+          <div class="tab-pane" id="tab-subathon">
+            <div class="card">
+              <h3><span class="h-left" data-icon="timer">Subathon Timer (Start 3 Jam) &amp; Target Grinding</span></h3>
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+                <div style="font-size:28px;font-weight:900;font-variant-numeric:tabular-nums" id="cockpitSubClock">03:00:00</div>
+                <div class="row">
+                  <button class="btn primary" onclick="subAction('start')">▶ Start</button>
+                  <button class="btn" onclick="subAction('pause')">⏸ Pause</button>
+                  <button class="btn danger" onclick="subAction('reset')">↺ Reset 3 Jam</button>
+                </div>
+              </div>
+              <div class="chip-grid" style="margin-bottom:10px">
+                <button class="chip" onclick="subAction('add_time', 60)">+1 Menit</button>
+                <button class="chip" onclick="subAction('add_time', 300)">+5 Menit</button>
+                <button class="chip" onclick="subAction('add_time', 900)">+15 Menit</button>
+                <button class="chip" onclick="subAction('add_time', -300)">-5 Menit</button>
+              </div>
+              <div class="grid-2">
+                <label style="font-size:11px;color:var(--muted)">Label Target
+                  <input type="text" id="inSubLabel" placeholder="GRINDING PAYLATER" />
+                </label>
+                <label style="font-size:11px;color:var(--muted)">Bonus Detik / 1 Koin TikTok
+                  <input type="number" id="inSubSecPerCoin" min="0" max="600" value="5" />
+                </label>
+                <label style="font-size:11px;color:var(--muted)">Terkumpul Saat Ini (Rp)
+                  <input type="number" id="inSubCurRp" min="0" step="1000" value="0" />
+                </label>
+                <label style="font-size:11px;color:var(--muted)">Target Lunas (Rp)
+                  <input type="number" id="inSubTgtRp" min="1000" step="10000" value="1500000" />
+                </label>
+              </div>
+              <div class="chip-grid" style="margin-top:8px">
+                <button class="chip" onclick="subAction('add_rp', 0, 10000)">+Rp 10rb</button>
+                <button class="chip" onclick="subAction('add_rp', 0, 25000)">+Rp 25rb</button>
+                <button class="chip" onclick="subAction('add_rp', 0, 50000)">+Rp 50rb</button>
+                <button class="chip" onclick="subAction('add_rp', 0, 100000)">+Rp 100rb</button>
+              </div>
+              <div class="row" style="margin-top:8px">
+                <input type="text" id="inSubHint" placeholder="1 Koin = +5d • Donate SociaBuzz = +Waktu & Target!" style="flex:1" />
+              </div>
+            </div>
+
+            <div class="card">
+              <h3><span class="h-left" data-icon="copy">Link Overlay TikTok LIVE Studio (Portrait + Landscape • 60 FPS Aman)</span></h3>
+              <div class="grid-2">
+                <div class="link-row">
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis">Portrait HUD: http://localhost:3500/roblox-hud?layout=portrait</span>
+                  <button class="btn" onclick="copyText('http://localhost:3500/roblox-hud?layout=portrait', this)">Salin</button>
+                </div>
+                <div class="link-row">
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis">Landscape HUD: http://localhost:3500/roblox-hud?layout=landscape</span>
+                  <button class="btn" onclick="copyText('http://localhost:3500/roblox-hud?layout=landscape', this)">Salin</button>
+                </div>
+                <div class="link-row">
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis">Timer Subathon Saja (440x170): http://localhost:3500/subathon</span>
+                  <button class="btn" onclick="copyText('http://localhost:3500/subathon', this)">Salin</button>
+                </div>
+                <div class="link-row">
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis">Chibi Kamu: http://localhost:3500/chibi</span>
+                  <button class="btn" onclick="copyText('http://localhost:3500/chibi', this)">Salin</button>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subathon 3 Jam & Grinding Widget</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: "Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .wrap {
+      padding: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .sub-card {
+      width: min(100%, 420px);
+      background: rgba(12, 14, 20, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      position: relative;
+    }
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #e2e8f0;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #94a3b8;
+    }
+    .sub-card.running .dot {
+      background: #fe2c55;
+      box-shadow: 0 0 8px #fe2c55;
+    }
+    .bonus-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(37, 244, 238, 0.18);
+      color: #25f4ee;
+      border: 1px solid rgba(37, 244, 238, 0.45);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .bonus-pill.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .timer {
+      margin-top: 4px;
+      font-size: 38px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      line-height: 1.05;
+      background: linear-gradient(90deg, #ffffff 0%, #25f4ee 65%, #fe2c55 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .goal-head {
+      margin-top: 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .goal-label { color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.05em; }
+    .goal-amt { color: #fbbf24; font-variant-numeric: tabular-nums; }
+    .bar-bg {
+      margin-top: 5px;
+      width: 100%;
+      height: 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #25f4ee, #fe2c55);
+      transition: width 0.35s ease;
+    }
+    .hint {
+      margin-top: 6px;
+      font-size: 10px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="sub-card" id="subCard">
+      <div class="top-row">
+        <span class="tag"><i class="dot"></i><span id="statusTxt">SUBATHON STANDBY</span></span>
+        <span class="bonus-pill" id="bonusPill">+00:00</span>
+      </div>
+      <div class="timer" id="timerTxt">03:00:00</div>
+      <div class="goal-head">
+        <span class="goal-label" id="goalLabel">GRINDING PAYLATER</span>
+        <span class="goal-amt" id="goalAmt">Rp 0 / Rp 1.500.000</span>
+      </div>
+      <div class="bar-bg"><div class="bar-fill" id="goalBar"></div></div>
+      <div class="hint" id="hintTxt">1 Koin = +5d • Donate SociaBuzz = +Waktu &amp; Target!</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      let sub = null;
+      let bonusTimer = null;
+      const fmtIDR = (n) => "Rp " + Math.max(0, Math.round(Number(n || 0))).toLocaleString("id-ID");
+      function fmtClock(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        return [h, m, r].map((v) => String(v).padStart(2, "0")).join(":");
+      }
+      function liveSeconds() {
+        if (!sub) return 10800;
+        let rem = Number(sub.remaining_sec ?? 10800);
+        if (sub.running && Number(sub.last_tick_ts || 0) > 0) {
+          const dt = Math.max(0, Date.now() / 1000 - Number(sub.last_tick_ts));
+          rem = Math.max(0, rem - dt);
+        }
+        return rem;
+      }
+      function showBonus(sec, rp) {
+        const parts = [];
+        if (sec > 0) parts.push(`+${sec}d`);
+        if (rp > 0) parts.push(`+${fmtIDR(rp)}`);
+        if (!parts.length) return;
+        const p = document.getElementById("bonusPill");
+        p.textContent = parts.join(" • ");
+        p.classList.add("show");
+        clearTimeout(bonusTimer);
+        bonusTimer = setTimeout(() => p.classList.remove("show"), 2600);
+      }
+      function render() {
+        if (!sub) return;
+        const card = document.getElementById("subCard");
+        card.classList.toggle("running", Boolean(sub.running));
+        document.getElementById("statusTxt").textContent = sub.running ? "SUBATHON LIVE" : "SUBATHON PAUSED";
+        document.getElementById("timerTxt").textContent = fmtClock(liveSeconds());
+        document.getElementById("goalLabel").textContent = sub.goal_label || "GRINDING PAYLATER";
+        const cur = Number(sub.current_rp || 0);
+        const tgt = Math.max(1, Number(sub.target_rp || 1500000));
+        document.getElementById("goalAmt").textContent = `${fmtIDR(cur)} / ${fmtIDR(tgt)}`;
+        document.getElementById("goalBar").style.width = `${Math.min(100, (cur / tgt) * 100)}%`;
+        document.getElementById("hintTxt").textContent = sub.hint_text || "";
+      }
+      setInterval(() => {
+        if (sub && sub.running) document.getElementById("timerTxt").textContent = fmtClock(liveSeconds());
+      }, 500);
+      function connect() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws`);
+        ws.onmessage = (e) => {
+          try {
+            const m = JSON.parse(e.data);
+            if (m.type === "state_sync" && m.state?.subathon) {
+              sub = m.state.subathon;
+              render();
+            } else if (m.type === "subathon_update" && m.subathon) {
+              sub = m.subathon;
+              render();
+              showBonus(m.added_sec || 0, m.added_rp || 0);
+            } else if (m.type === "gift" && m.subathon) {
+              sub = m.subathon;
+              render();
+              showBonus(m.subathon_added_sec || 0, m.subathon_added_rp || 0);
+            }
+          } catch (_) {}
+        };
+        ws.onclose = () => setTimeout(connect, 1500);
+      }
+      connect();
+    })();
+  </script>
+</body>
+</html>

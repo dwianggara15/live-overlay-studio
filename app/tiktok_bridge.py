@@ -75,6 +75,8 @@ class StudioEngine:
                     base["youtube"]["connected"] = False
                     base["youtube"]["video_id"] = ""
                     base["youtube"]["error"] = ""
+                if isinstance(base.get("subathon"), dict) and base["subathon"].get("running"):
+                    base["subathon"]["last_tick_ts"] = time.time()
             except Exception:
                 pass
         return base
@@ -125,7 +127,7 @@ class StudioEngine:
 
     async def update_state(self, patch: dict[str, Any]) -> dict[str, Any]:
         for k, v in patch.items():
-            if k in ("toggles", "tts", "running_text", "subtitle", "games", "hotkey_sfx", "chibi", "chibi_suzie", "youtube"):
+            if k in ("toggles", "tts", "running_text", "subtitle", "games", "hotkey_sfx", "chibi", "chibi_suzie", "youtube", "subathon"):
                 if isinstance(v, dict) and isinstance(self.state.get(k), dict):
                     if k == "games":
                         for gk, gv in v.items():
@@ -393,6 +395,25 @@ class StudioEngine:
             bb["message"] = note.strip() or f"Makasih {user} atas {gift_name} x{count} ({total_coins} koin)!"
             bb["expires_at"] = int(time.time()) + int(bb.get("duration_sec", 35))
 
+        # 6. Subathon 3h + Paylater Grinding auto-boost
+        sub_added_sec = 0
+        sub_added_rp = 0
+        sub = self.state.get("subathon")
+        if isinstance(sub, dict) and sub.get("enabled"):
+            now_ts = time.time()
+            if sub.get("running") and sub.get("last_tick_ts", 0) > 0:
+                elapsed = max(0.0, now_ts - float(sub["last_tick_ts"]))
+                sub["remaining_sec"] = max(0, int(round(float(sub.get("remaining_sec", 0)) - elapsed)))
+                sub["last_tick_ts"] = now_ts
+            sec_per_coin = int(sub.get("sec_per_coin", 5) or 0)
+            if sec_per_coin > 0 and sub.get("running"):
+                max_sec = int(sub.get("max_hours", 12) or 12) * 3600
+                sub_added_sec = total_coins * sec_per_coin
+                sub["remaining_sec"] = min(max_sec, int(sub.get("remaining_sec", 0)) + sub_added_sec)
+            if sub.get("auto_rp_from_gift"):
+                sub_added_rp = total_coins * int(sub.get("rp_per_coin", 150) or 0)
+                sub["current_rp"] = int(sub.get("current_rp", 0)) + sub_added_rp
+
         # TTS Gift thank-you
         tts_url = None
         if self.state["toggles"]["tts_comment"] and total_coins >= 5:
@@ -425,6 +446,9 @@ class StudioEngine:
             "top_gifters": self.state["top_gifters"],
             "sfx": "vine-boom" if (self.state["toggles"]["sound_on_gift"] and total_coins >= 10) else ("cihuy" if self.state["toggles"]["sound_on_gift"] else None),
             "shake": bool(self.state["toggles"]["camera_shake_on_big_gift"] and total_coins >= 25),
+            "subathon": self.state.get("subathon"),
+            "subathon_added_sec": sub_added_sec,
+            "subathon_added_rp": sub_added_rp,
         })
 
     async def _advance_tug(self, delta_to_b: int) -> None:

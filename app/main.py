@@ -114,6 +114,12 @@ fast_app = FastAPI(
 )
 
 
+class SubathonActionReq(BaseModel):
+    action: str  # "start" | "pause" | "reset" | "add_time" | "add_rp"
+    seconds: int = 0
+    rp: int = 0
+
+
 class ConnectReq(BaseModel):
     username: str
 
@@ -186,6 +192,55 @@ async def overlay_page() -> FileResponse:
 @fast_app.get("/chibi/suzie", response_class=HTMLResponse)
 async def chibi_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "chibi.html")
+
+
+@fast_app.get("/subathon", response_class=HTMLResponse)
+async def subathon_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "subathon.html")
+
+
+@fast_app.get("/roblox-hud", response_class=HTMLResponse)
+async def roblox_hud_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "roblox_hud.html")
+
+
+@fast_app.post("/api/subathon/action")
+async def subathon_action(req: SubathonActionReq) -> dict[str, Any]:
+    sub = engine.state.setdefault("subathon", default_studio_state()["subathon"])
+    now_ts = time.time()
+    if sub.get("running") and float(sub.get("last_tick_ts", 0)) > 0:
+        elapsed = max(0.0, now_ts - float(sub["last_tick_ts"]))
+        sub["remaining_sec"] = max(0, int(round(float(sub.get("remaining_sec", 0)) - elapsed)))
+    sub["last_tick_ts"] = now_ts
+
+    added_sec = 0
+    added_rp = 0
+    max_sec = int(sub.get("max_hours", 12) or 12) * 3600
+
+    if req.action == "start":
+        sub["running"] = True
+    elif req.action == "pause":
+        sub["running"] = False
+    elif req.action == "reset":
+        sub["running"] = False
+        sub["remaining_sec"] = int(sub.get("initial_sec", 10800))
+    elif req.action == "add_time":
+        added_sec = int(req.seconds)
+        sub["remaining_sec"] = max(0, min(max_sec, int(sub.get("remaining_sec", 0)) + added_sec))
+    elif req.action == "add_rp":
+        added_rp = int(req.rp)
+        sub["current_rp"] = max(0, int(sub.get("current_rp", 0)) + added_rp)
+    else:
+        raise HTTPException(status_code=400, detail="Unknown subathon action")
+
+    engine.save_state()
+    await ws_manager.broadcast({
+        "type": "subathon_update",
+        "subathon": sub,
+        "added_sec": added_sec,
+        "added_rp": added_rp,
+    })
+    return {"ok": True, "subathon": sub}
 
 
 @fast_app.get("/api/mic/level")

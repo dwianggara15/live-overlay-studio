@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roblox TikTok Studio HUD</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: "Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+    /* Portrait safe zones (keep middle Roblox gameplay 100% clear) */
+    .hud.portrait .top-zone {
+      position: absolute;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92%, 440px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .hud.portrait .bottom-zone {
+      position: absolute;
+      bottom: 245px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92%, 440px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    /* Landscape safe zones (tucked cleanly into corners) */
+    .hud.landscape .top-zone {
+      position: absolute;
+      top: 22px;
+      left: 24px;
+      width: 390px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hud.landscape .bottom-zone {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      width: 400px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .glass {
+      width: 100%;
+      background: rgba(12, 14, 20, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 10px 13px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+    }
+    .sub-head { display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #cbd5e1; }
+    .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; margin-right: 6px; }
+    .running .dot { background: #fe2c55; box-shadow: 0 0 8px #fe2c55; }
+    .bonus { font-size: 10px; font-weight: 800; color: #25f4ee; opacity: 0; transition: opacity 0.25s ease; }
+    .bonus.show { opacity: 1; }
+    .timer-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 2px; }
+    .timer {
+      font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums;
+      background: linear-gradient(90deg, #fff, #25f4ee 65%, #fe2c55);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .pct { font-size: 12px; font-weight: 800; color: #fbbf24; font-variant-numeric: tabular-nums; }
+    .goal-line { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-top: 4px; color: #e2e8f0; }
+    .bar-bg { margin-top: 5px; width: 100%; height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #25f4ee, #fe2c55); transition: width 0.35s ease; }
+    .hint { margin-top: 5px; font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .toast-card {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(37, 244, 238, 0.38);
+      border-radius: 12px;
+      padding: 9px 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+    }
+    .toast-card.show { display: flex; }
+    .toast-badge {
+      padding: 3px 7px;
+      border-radius: 7px;
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(254, 44, 85, 0.22);
+      color: #fda4af;
+      border: 1px solid rgba(254, 44, 85, 0.45);
+      flex-shrink: 0;
+    }
+    .toast-body { min-width: 0; flex: 1; }
+    .toast-user { font-size: 11px; font-weight: 800; color: #25f4ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .toast-msg { font-size: 12px; font-weight: 600; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  </style>
+</head>
+<body>
+  <div class="hud portrait" id="hudRoot">
+    <div class="top-zone">
+      <div class="glass" id="subBox">
+        <div class="sub-head">
+          <span><i class="dot"></i><span id="subStatus">SUBATHON STANDBY</span></span>
+          <span class="bonus" id="subBonus">+0s</span>
+        </div>
+        <div class="timer-row">
+          <div class="timer" id="subTimer">03:00:00</div>
+          <div class="pct" id="goalPct">0%</div>
+        </div>
+        <div class="goal-line">
+          <span id="goalName">GRINDING PAYLATER</span>
+          <span id="goalNums">Rp 0 / Rp 1.500.000</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="goalFill"></div></div>
+        <div class="hint" id="subHint">1 Koin = +5d • Donate SociaBuzz = +Waktu &amp; Target!</div>
+      </div>
+    </div>
+
+    <div class="bottom-zone">
+      <div class="toast-card" id="toastCard">
+        <span class="toast-badge" id="toastBadge">GIFT</span>
+        <div class="toast-body">
+          <div class="toast-user" id="toastUser">Penonton</div>
+          <div class="toast-msg" id="toastMsg">Terima kasih!</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const qs = new URLSearchParams(location.search);
+      const layout = (qs.get("layout") || "portrait").toLowerCase();
+      const root = document.getElementById("hudRoot");
+      root.classList.remove("portrait", "landscape");
+      root.classList.add(layout === "landscape" ? "landscape" : "portrait");
+
+      let sub = null;
+      let bonusTimer = null;
+      let toastTimer = null;
+      const fmtIDR = (n) => "Rp " + Math.max(0, Math.round(Number(n || 0))).toLocaleString("id-ID");
+      const fmtClock = (sec) => {
+        const s = Math.max(0, Math.floor(sec));
+        return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+      };
+      function liveSec() {
+        if (!sub) return 10800;
+        let rem = Number(sub.remaining_sec ?? 10800);
+        if (sub.running && Number(sub.last_tick_ts || 0) > 0) {
+          rem = Math.max(0, rem - Math.max(0, Date.now() / 1000 - Number(sub.last_tick_ts)));
+        }
+        return rem;
+      }
+      function renderSub() {
+        if (!sub) return;
+        document.getElementById("subBox").classList.toggle("running", Boolean(sub.running));
+        document.getElementById("subStatus").textContent = sub.running ? "SUBATHON LIVE • ROBLOX" : "SUBATHON STANDBY • ROBLOX";
+        document.getElementById("subTimer").textContent = fmtClock(liveSec());
+        document.getElementById("goalName").textContent = sub.goal_label || "GRINDING PAYLATER";
+        const cur = Number(sub.current_rp || 0);
+        const tgt = Math.max(1, Number(sub.target_rp || 1500000));
+        const pct = Math.min(100, Math.round((cur / tgt) * 100));
+        document.getElementById("goalPct").textContent = `${pct}%`;
+        document.getElementById("goalNums").textContent = `${fmtIDR(cur)} / ${fmtIDR(tgt)}`;
+        document.getElementById("goalFill").style.width = `${pct}%`;
+        document.getElementById("subHint").textContent = sub.hint_text || "";
+      }
+      function popBonus(sec, rp) {
+        const parts = [];
+        if (sec > 0) parts.push(`+${sec}d`);
+        if (rp > 0) parts.push(`+${fmtIDR(rp)}`);
+        if (!parts.length) return;
+        const b = document.getElementById("subBonus");
+        b.textContent = parts.join(" • ");
+        b.classList.add("show");
+        clearTimeout(bonusTimer);
+        bonusTimer = setTimeout(() => b.classList.remove("show"), 2600);
+      }
+      function showToast(badge, user, msg, ms = 5500) {
+        const card = document.getElementById("toastCard");
+        document.getElementById("toastBadge").textContent = badge;
+        document.getElementById("toastUser").textContent = user;
+        document.getElementById("toastMsg").textContent = msg;
+        card.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => card.classList.remove("show"), ms);
+      }
+      setInterval(() => {
+        if (sub && sub.running) document.getElementById("subTimer").textContent = fmtClock(liveSec());
+      }, 500);
+
+      function connect() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws`);
+        ws.onmessage = (e) => {
+          try {
+            const m = JSON.parse(e.data);
+            if (m.type === "state_sync" && m.state?.subathon) {
+              sub = m.state.subathon;
+              renderSub();
+            } else if (m.type === "subathon_update" && m.subathon) {
+              sub = m.subathon;
+              renderSub();
+              popBonus(m.added_sec || 0, m.added_rp || 0);
+            } else if (m.type === "gift") {
+              if (m.subathon) {
+                sub = m.subathon;
+                renderSub();
+                popBonus(m.subathon_added_sec || 0, m.subathon_added_rp || 0);
+              }
+              showToast(`GIFT • ${m.coins || 1} KOIN`, m.user || "Sultan", `${m.gift_name || "Gift"} x${m.count || 1}${m.tts_url ? " 🔊" : ""}`, 6000);
+            } else if (m.type === "comment" && m.tts_url) {
+              showToast("KOMEN AI", m.user || "Penonton", m.text || "", 5000);
+            }
+          } catch (_) {}
+        };
+        ws.onclose = () => setTimeout(connect, 1500);
+      }
+      connect();
+    })();
+  </script>
+</body>
+</html>

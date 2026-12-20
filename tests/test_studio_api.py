@@ -33,6 +33,19 @@ def run_tests() -> None:
     r_suzie = client.get("/chibi/suzie")
     assert r_suzie.status_code == 200 and "/static/chibi_suzie" in r_suzie.text
 
+    r_sub = client.get("/subathon")
+    assert r_sub.status_code == 200 and "03:00:00" in r_sub.text
+
+    r_hud = client.get("/roblox-hud")
+    assert r_hud.status_code == 200 and "SUBATHON" in r_hud.text
+
+    r_sa = client.post("/api/subathon/action", json={"action": "start"})
+    assert r_sa.status_code == 200 and r_sa.json()["subathon"]["running"] is True
+    r_sa2 = client.post("/api/subathon/action", json={"action": "add_rp", "rp": 25000})
+    assert r_sa2.status_code == 200 and r_sa2.json()["subathon"]["current_rp"] >= 25000
+    r_sa3 = client.post("/api/subathon/action", json={"action": "reset"})
+    assert r_sa3.status_code == 200 and r_sa3.json()["subathon"]["remaining_sec"] == 10800
+
     r_mic = client.get("/api/mic/level")
     assert r_mic.status_code == 200 and "level" in r_mic.json() and "suzie_level" in r_mic.json()
 

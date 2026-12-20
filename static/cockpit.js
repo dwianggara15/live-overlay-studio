@@ -63,6 +63,13 @@ window.simSuperChat = () =>
   apiJson("/api/simulate/superchat?user=SultanYT&amount=Rp%2020.000&note=Gacor%20mainnya%20Bang!", { method: "POST" });
 window.simLike = () => apiJson("/api/simulate/like?user=TapMaster&count=50", { method: "POST" });
 window.resetGames = () => apiJson("/api/state/reset_games", { method: "POST" });
+window.subAction = (action, seconds = 0, rp = 0) =>
+  apiJson("/api/subathon/action", { method: "POST", body: JSON.stringify({ action, seconds, rp }) }).then((r) => {
+    if (r?.subathon && STUDIO_STATE) {
+      STUDIO_STATE.subathon = r.subathon;
+      syncSubathonUI();
+    }
+  });
 window.triggerFx = (fx_id) => apiJson("/api/fx/trigger", { method: "POST", body: JSON.stringify({ fx_id }) });
 window.testBillboard = () => {
   const msg = document.getElementById("inBbTest").value.trim() || "Pesan Sultan: Gas terus bang jangan kasih kendor!";
@@ -336,6 +343,7 @@ function syncUI() {
   if (document.getElementById("chkSfxLocal")) {
     document.getElementById("chkSfxLocal").checked = st.sfx_local_monitor !== false;
   }
+  syncSubathonUI();
   document.getElementById("inMinLen").value = st.tts?.min_len ?? 3;
   document.getElementById("inKingMin").value = st.games?.king?.min_coup_coins ?? 50;
   document.getElementById("inTugA").value = st.games?.tug?.name_a || "TIM SURVIVOR";
@@ -391,6 +399,23 @@ function syncUI() {
 
   renderCatalogGrids();
   PREVIEW_ENGINE.renderState(st, STUDIO_CATALOG);
+}
+
+function syncSubathonUI() {
+  const sb = STUDIO_STATE?.subathon;
+  if (!sb || !document.getElementById("cockpitSubClock")) return;
+  let rem = Number(sb.remaining_sec ?? 10800);
+  if (sb.running && Number(sb.last_tick_ts || 0) > 0) {
+    rem = Math.max(0, rem - Math.max(0, Date.now() / 1000 - Number(sb.last_tick_ts)));
+  }
+  const s = Math.floor(rem);
+  const clk = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+  document.getElementById("cockpitSubClock").textContent = clk;
+  document.getElementById("inSubLabel").value = sb.goal_label || "GRINDING PAYLATER";
+  document.getElementById("inSubSecPerCoin").value = sb.sec_per_coin ?? 5;
+  document.getElementById("inSubCurRp").value = sb.current_rp ?? 0;
+  document.getElementById("inSubTgtRp").value = sb.target_rp ?? 1500000;
+  document.getElementById("inSubHint").value = sb.hint_text || "";
 }
 
 function updateCockpitChibi(m) {
@@ -463,6 +488,17 @@ function bindInputs() {
   if (document.getElementById("chkSfxLocal")) {
     document.getElementById("chkSfxLocal").onchange = (e) => patchState({ sfx_local_monitor: e.target.checked });
     document.getElementById("btnStopSfx").onclick = () => apiJson("/api/sfx/stop", { method: "POST" });
+  }
+
+  if (document.getElementById("inSubLabel")) {
+    document.getElementById("inSubLabel").onchange = (e) => patchState({ subathon: { goal_label: e.target.value } });
+    document.getElementById("inSubSecPerCoin").onchange = (e) => patchState({ subathon: { sec_per_coin: Number(e.target.value) } });
+    document.getElementById("inSubCurRp").onchange = (e) => patchState({ subathon: { current_rp: Number(e.target.value) } });
+    document.getElementById("inSubTgtRp").onchange = (e) => patchState({ subathon: { target_rp: Number(e.target.value) } });
+    document.getElementById("inSubHint").onchange = (e) => patchState({ subathon: { hint_text: e.target.value } });
+    setInterval(() => {
+      if (STUDIO_STATE?.subathon?.running) syncSubathonUI();
+    }, 1000);
   }
 
   document.getElementById("selTtsVoice").onchange = (e) => patchState({ tts: { voice: e.target.value } });
@@ -568,6 +604,9 @@ function connectWS() {
         } else if (msg.type === "youtube_status") {
           STUDIO_STATE.youtube = { ...(STUDIO_STATE.youtube || {}), ...msg };
           syncUI();
+        } else if (msg.type === "subathon_update" && msg.subathon) {
+          STUDIO_STATE.subathon = msg.subathon;
+          syncSubathonUI();
         } else if (msg.type === "viewer_count") {
           STUDIO_STATE.viewer_count = msg.viewer_count;
         } else if (msg.type === "like") {
